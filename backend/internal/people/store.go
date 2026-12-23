@@ -24,14 +24,14 @@ const (
 )
 
 type Store interface {
-	ActiveParentIDs(ctx context.Context, personID string) ([]string, error)
-	ActiveChildIDs(ctx context.Context, personID string) ([]string, error)
+	VisibleParentIDs(ctx context.Context, personID string) ([]string, error)
+	VisibleChildIDs(ctx context.Context, personID string) ([]string, error)
 	DeletionImpact(ctx context.Context, caseID, personID string) (*DeletionImpact, error)
 	TrashedDeletionImpact(ctx context.Context, caseID, personID string) (*DeletionImpact, error)
 	LinksOf(ctx context.Context, caseID, personID string) ([]Relationship, error)
 	Get(ctx context.Context, caseID, id string) (*Person, error)
 	LogName(ctx context.Context, caseID, id string) (string, error)
-	LockActive(ctx context.Context, caseID, id string) error
+	LockVisible(ctx context.Context, caseID, id string) error
 	ListPeople(ctx context.Context, caseID string) ([]Person, error)
 	CreatePerson(ctx context.Context, caseID, firstName, lastName string, input UpdatePersonInput) (*Person, error)
 	UpdatePerson(ctx context.Context, caseID, personID string, input UpdatePersonInput) (*Person, error)
@@ -40,7 +40,7 @@ type Store interface {
 	BumpVersions(ctx context.Context, caseID string, ids []string) error
 	AddParent(ctx context.Context, caseID, personID, parentID string) (*Relationship, error)
 	RemoveParent(ctx context.Context, caseID, personID, parentID string) error
-	RequireActive(ctx context.Context, caseID, personID string) error
+	RequireVisible(ctx context.Context, caseID, personID string) error
 	ChildWithFullParents(ctx context.Context, caseID, personID string) (string, error)
 	Restore(ctx context.Context, caseID, id string) error
 	PermanentDelete(ctx context.Context, caseID, id string) error
@@ -58,7 +58,7 @@ func (s *store) ListPeople(ctx context.Context, caseID string) ([]Person, error)
 	rows, err := platform.Conn(ctx, s.db).QueryContext(ctx, `
 		SELECT `+personColumns+`
 		FROM `+personTables+`
-		WHERE people.id IN (SELECT id FROM active_people WHERE case_id = $1)
+		WHERE people.id IN (SELECT id FROM visible_people WHERE case_id = $1)
 		ORDER BY birth.event_date COLLATE "C" ASC NULLS LAST, people.created_at ASC, people.id ASC`,
 		caseID)
 	if err != nil {
@@ -157,7 +157,7 @@ const personColumns = `
 			death.event_date, death.event_date_qualifier::text, death.event_date_end, death.event_place,
 			people.notes,
 			people.version, people.created_at, people.updated_at,
-			ARRAY(SELECT pr.parent_id::text FROM person_relationships pr JOIN active_people pa ON pa.id = pr.parent_id WHERE pr.person_id = people.id ORDER BY pr.parent_id) AS parent_ids`
+			ARRAY(SELECT pr.parent_id::text FROM person_relationships pr JOIN visible_people pa ON pa.id = pr.parent_id WHERE pr.person_id = people.id ORDER BY pr.parent_id) AS parent_ids`
 
 // scanPerson reads the columns of personColumns, using the scan function of
 // either *sql.Row or *sql.Rows.
@@ -230,11 +230,11 @@ func (s *store) AddParent(ctx context.Context, caseID, personID, parentID string
 		return nil, platform.Conflict("This link would make a person their own ancestor.")
 	}
 
-	// Only active parents count towards the limit.
+	// Only visible parents count towards the limit.
 	var parentCount int
 	if err := conn.QueryRowContext(ctx, `
 		SELECT COUNT(*) FROM person_relationships pr
-		JOIN active_people ap ON ap.id = pr.parent_id
+		JOIN visible_people ap ON ap.id = pr.parent_id
 		WHERE pr.person_id = $1`,
 		personID,
 	).Scan(&parentCount); err != nil {
@@ -299,14 +299,14 @@ func isPGError(err error, code string) bool {
 	return errors.As(err, &pgErr) && string(pgErr.Code) == code
 }
 
-// RequireActive returns ErrNotFound unless the person is active: not in the
+// RequireVisible returns ErrNotFound unless the person is visible: not in the
 // trash and not in a trashed case. It locks the person and their case until
 // the transaction ends, so neither can be trashed while a write that depends
 // on them is in progress.
-func (s *store) RequireActive(ctx context.Context, caseID, personID string) error {
+func (s *store) RequireVisible(ctx context.Context, caseID, personID string) error {
 	var id string
 	err := platform.Conn(ctx, s.db).QueryRowContext(ctx,
-		`SELECT id::text FROM active_people WHERE id = $1 AND case_id = $2 FOR SHARE`,
+		`SELECT id::text FROM visible_people WHERE id = $1 AND case_id = $2 FOR SHARE`,
 		personID, caseID,
 	).Scan(&id)
 	if errors.Is(err, sql.ErrNoRows) {
@@ -319,7 +319,7 @@ func (s *store) RequireActive(ctx context.Context, caseID, personID string) erro
 }
 
 // ChildWithFullParents returns the name of a child of the trashed person who
-// already has two active parents, so restoring the person would give them a
+// already has two visible parents, so restoring the person would give them a
 // third. It returns "" when there is none.
 func (s *store) ChildWithFullParents(ctx context.Context, caseID, personID string) (string, error) {
 	// Lock the children, as adding a parent does, so two restores running at
@@ -336,7 +336,7 @@ func (s *store) ChildWithFullParents(ctx context.Context, caseID, personID strin
 		JOIN people c ON c.id = pr.person_id
 		WHERE pr.parent_id = $1 AND pr.case_id = $2
 		  AND (SELECT COUNT(*) FROM person_relationships pr2
-		       JOIN active_people ap ON ap.id = pr2.parent_id
+		       JOIN visible_people ap ON ap.id = pr2.parent_id
 		       WHERE pr2.person_id = pr.person_id AND pr2.parent_id <> $1) >= 2
 		ORDER BY c.last_name, c.first_name
 		LIMIT 1`,
@@ -371,15 +371,15 @@ func (s *store) PermanentDelete(ctx context.Context, caseID, id string) error {
 	return platform.RequireOneRow(result, ErrNotFound)
 }
 
-// LockActive takes an exclusive lock on a row about to be changed, then checks
-// that it is active. Taking the exclusive lock first means simultaneous writes
+// LockVisible takes an exclusive lock on a row about to be changed, then checks
+// that it is visible. Taking the exclusive lock first means simultaneous writes
 // to the same row wait for each other instead of deadlocking.
-func (s *store) LockActive(ctx context.Context, caseID, id string) error {
+func (s *store) LockVisible(ctx context.Context, caseID, id string) error {
 	if _, err := platform.Conn(ctx, s.db).ExecContext(ctx,
 		`SELECT id FROM people WHERE id = $1 FOR NO KEY UPDATE`, id); err != nil {
 		return fmt.Errorf("lock people: %w", err)
 	}
-	return s.RequireActive(ctx, caseID, id)
+	return s.RequireVisible(ctx, caseID, id)
 }
 
 // LockPeople takes exclusive locks on people, always in the same order, so that
@@ -395,7 +395,7 @@ func (s *store) LockPeople(ctx context.Context, ids ...string) error {
 	return nil
 }
 
-// Get returns an active record, for the "before" side of an update's log entry.
+// Get returns a visible record, for the "before" side of an update's log entry.
 func (s *store) Get(ctx context.Context, caseID, id string) (*Person, error) {
 	return s.getPerson(ctx, caseID, id)
 }
@@ -437,19 +437,19 @@ func (s *store) LinksOf(ctx context.Context, caseID, personID string) ([]Relatio
 	return links, rows.Err()
 }
 
-// ActiveParentIDs returns the person's active parents: the links a user sees.
-func (s *store) ActiveParentIDs(ctx context.Context, personID string) ([]string, error) {
+// VisibleParentIDs returns the person's visible parents: the links a user sees.
+func (s *store) VisibleParentIDs(ctx context.Context, personID string) ([]string, error) {
 	return s.ids(ctx, `
 		SELECT pr.parent_id::text FROM person_relationships pr
-		JOIN active_people ap ON ap.id = pr.parent_id
+		JOIN visible_people ap ON ap.id = pr.parent_id
 		WHERE pr.person_id = $1`, personID)
 }
 
-// ActiveChildIDs returns the person's active children: the links a user sees.
-func (s *store) ActiveChildIDs(ctx context.Context, personID string) ([]string, error) {
+// VisibleChildIDs returns the person's visible children: the links a user sees.
+func (s *store) VisibleChildIDs(ctx context.Context, personID string) ([]string, error) {
 	return s.ids(ctx, `
 		SELECT pr.person_id::text FROM person_relationships pr
-		JOIN active_people ap ON ap.id = pr.person_id
+		JOIN visible_people ap ON ap.id = pr.person_id
 		WHERE pr.parent_id = $1`, personID)
 }
 
@@ -471,26 +471,26 @@ func (s *store) ids(ctx context.Context, query string, args ...any) ([]string, e
 }
 
 // DeletionImpact counts what is visible beneath a person and would go with
-// them: their active life events, documents, and the claim lines rooted at them.
-// A shared marriage goes only when its other spouse is no longer active
+// them: their visible life events, documents, and the claim lines rooted at them.
+// A shared marriage goes only when its other spouse is no longer visible
 // (domain-model.md, rule 26): it is counted for whichever spouse leaves last.
 func (s *store) DeletionImpact(ctx context.Context, caseID, personID string) (*DeletionImpact, error) {
 	var d DeletionImpact
 	err := platform.Conn(ctx, s.db).QueryRowContext(ctx, `
 		WITH going AS (
 			SELECT le.id FROM life_events le
-			WHERE le.id IN (SELECT id FROM active_life_events WHERE case_id = $1)
+			WHERE le.id IN (SELECT id FROM visible_life_events WHERE case_id = $1)
 			  AND ((le.person_id = $2
-			        AND NOT EXISTS (SELECT 1 FROM active_people sp WHERE sp.id = le.spouse_person_id))
+			        AND NOT EXISTS (SELECT 1 FROM visible_people sp WHERE sp.id = le.spouse_person_id))
 			    OR (le.spouse_person_id = $2
-			        AND NOT EXISTS (SELECT 1 FROM active_people op WHERE op.id = le.person_id)))
+			        AND NOT EXISTS (SELECT 1 FROM visible_people op WHERE op.id = le.person_id)))
 		)
 		SELECT
 			(SELECT COUNT(*) FROM going),
-			(SELECT COUNT(*) FROM active_documents d
+			(SELECT COUNT(*) FROM visible_documents d
 			 WHERE d.case_id = $1
 			   AND ((d.life_event_id IS NULL AND d.person_id = $2) OR d.life_event_id IN (SELECT id FROM going))),
-			(SELECT COUNT(*) FROM active_claim_lines WHERE case_id = $1 AND root_person_id = $2)`,
+			(SELECT COUNT(*) FROM visible_claim_lines WHERE case_id = $1 AND root_person_id = $2)`,
 		caseID, personID,
 	).Scan(&d.LifeEvents, &d.Documents, &d.ClaimLines)
 	if err != nil {

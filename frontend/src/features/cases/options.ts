@@ -3,14 +3,14 @@
  * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
 
 export const CASE_STATUS_OPTIONS = [
-  { value: 'active', label: 'Active' },
-  { value: 'archived', label: 'Archived' },
+  { value: 'in_progress', label: 'In progress' },
+  { value: 'on_hold', label: 'On hold' },
   { value: 'complete', label: 'Complete' },
 ];
 
 export const CASE_STATUS_COLOR: Record<string, string> = {
-  active: 'green',
-  archived: 'gray',
+  in_progress: 'green',
+  on_hold: 'yellow',
   complete: 'blue',
 };
 

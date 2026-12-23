@@ -10,11 +10,15 @@ import { CASE_STATUS_COLOR, caseStatusLabel } from './options';
 
 interface CaseTableProps {
   cases: CaseSummary[];
+  emptyText: string;
+  /** The case being archived or unarchived. */
+  archivingId?: string;
   onEdit: (c: Case) => void;
+  onArchive: (c: Case) => void;
   onDelete: (c: Case) => void;
 }
 
-export default function CaseTable({ cases, onEdit, onDelete }: CaseTableProps) {
+export default function CaseTable({ cases, emptyText, archivingId, onEdit, onArchive, onDelete }: CaseTableProps) {
   return (
     <Table striped highlightOnHover withTableBorder>
       <Table.Thead>
@@ -29,7 +33,7 @@ export default function CaseTable({ cases, onEdit, onDelete }: CaseTableProps) {
         {cases.length === 0 && (
           <Table.Tr>
             <Table.Td colSpan={4}>
-              <Text c="dimmed">No cases yet.</Text>
+              <Text c="dimmed">{emptyText}</Text>
             </Table.Td>
           </Table.Tr>
         )}
@@ -52,8 +56,13 @@ export default function CaseTable({ cases, onEdit, onDelete }: CaseTableProps) {
               </Table.Td>
               <Table.Td>
                 <Group gap="xs" justify="flex-end">
-                  <Button size="xs" variant="subtle" onClick={() => onEdit(c)}>Edit</Button>
-                  <Button size="xs" variant="subtle" color="red" onClick={() => onDelete(c)}>Delete</Button>
+                  {!c.archived_at && <Button size="xs" variant="subtle" onClick={() => onEdit(c)}>Edit</Button>}
+                  <Button size="xs" variant="subtle" loading={archivingId === c.id} onClick={() => onArchive(c)}>
+                    {c.archived_at ? 'Unarchive' : 'Archive'}
+                  </Button>
+                  {!c.archived_at && (
+                    <Button size="xs" variant="subtle" color="red" onClick={() => onDelete(c)}>Delete</Button>
+                  )}
                 </Group>
               </Table.Td>
             </Table.Tr>

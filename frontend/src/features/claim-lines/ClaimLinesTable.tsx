@@ -12,7 +12,8 @@ interface ClaimLinesTableProps {
   lines: ClaimLine[];
   people: Person[];
   onEdit: (line: ClaimLine) => void;
-  onDelete: (line: ClaimLine) => void;
+  /** Left out when the case cannot be changed. */
+  onDelete?: (line: ClaimLine) => void;
 }
 
 export default function ClaimLinesTable({ lines, people, onEdit, onDelete }: ClaimLinesTableProps) {
@@ -47,9 +48,9 @@ export default function ClaimLinesTable({ lines, people, onEdit, onDelete }: Cla
             </Table.Td>
             <Table.Td onClick={(e) => e.stopPropagation()}>
               <Group gap="xs" justify="flex-end">
-                <Button size="xs" variant="subtle" color="red" onClick={() => onDelete(line)}>
-                  Delete
-                </Button>
+                {onDelete && (
+                  <Button size="xs" variant="subtle" color="red" onClick={() => onDelete(line)}>Delete</Button>
+                )}
               </Group>
             </Table.Td>
           </Table.Tr>

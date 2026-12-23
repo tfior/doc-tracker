@@ -374,3 +374,41 @@ func TestMigration_PhasesSinceLastUpdate(t *testing.T) {
 	require.NoError(t, db.QueryRow(`SELECT for_submission FROM documents WHERE id = $1`, doc).Scan(&forSubmission))
 	assert.True(t, forSubmission, "existing documents are for submission")
 }
+
+// Scenario 20 (case lifecycle): active cases become in progress, and archived
+// ones become in progress and archived. A trashed case cannot be archived, so
+// one that had the archived status only changes status.
+func TestMigration_CaseStatuses(t *testing.T) {
+	db, m := migrateTo(t, 15)
+	insert := func(status string, trashed bool) (id string) {
+		t.Helper()
+		require.NoError(t, db.QueryRow(`
+			INSERT INTO cases (title, status, updated_at, deleted_at)
+			VALUES ('Rossi', $1::case_status, '2026-01-02T03:04:05Z', CASE WHEN $2 THEN NOW() END)
+			RETURNING id`, status, trashed).Scan(&id))
+		return id
+	}
+	active, complete := insert("active", false), insert("complete", false)
+	archived, trashed := insert("archived", false), insert("archived", true)
+
+	up(t, m)
+
+	for _, tc := range []struct {
+		name, id, status string
+		archived         bool
+	}{
+		{"active", active, "in_progress", false},
+		{"complete", complete, "complete", false},
+		{"archived", archived, "in_progress", true},
+		{"archived and trashed", trashed, "in_progress", false},
+	} {
+		var status string
+		var archivedAt sql.NullTime
+		require.NoError(t, db.QueryRow(`SELECT status, archived_at FROM cases WHERE id = $1`, tc.id).Scan(&status, &archivedAt))
+		assert.Equal(t, tc.status, status, tc.name)
+		assert.Equal(t, tc.archived, archivedAt.Valid, tc.name)
+		if tc.archived {
+			assert.True(t, archivedAt.Time.Equal(time.Date(2026, 1, 2, 3, 4, 5, 0, time.UTC)), "archived when last changed")
+		}
+	}
+}

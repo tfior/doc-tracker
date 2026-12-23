@@ -8,6 +8,8 @@ interface TrashRowProps {
   label: string;
   meta?: string;
   deletedAt: string;
+  /** Shows the record without offering to restore or delete it. */
+  readOnly?: boolean;
   restoring: boolean;
   onRestore: () => void;
   onDelete: () => void;
@@ -17,7 +19,7 @@ function formatDate(iso: string) {
   return new Date(iso).toLocaleDateString();
 }
 
-export default function TrashRow({ label, meta, deletedAt, restoring, onRestore, onDelete }: TrashRowProps) {
+export default function TrashRow({ label, meta, deletedAt, readOnly = false, restoring, onRestore, onDelete }: TrashRowProps) {
   return (
     <Group justify="space-between" wrap="nowrap" py="xs"
       style={{ borderBottom: '1px solid var(--mantine-color-gray-2)' }}
@@ -27,14 +29,16 @@ export default function TrashRow({ label, meta, deletedAt, restoring, onRestore,
         {meta && <Text size="xs" c="dimmed">{meta}</Text>}
         <Text size="xs" c="dimmed">Deleted {formatDate(deletedAt)}</Text>
       </div>
-      <Group gap="xs" wrap="nowrap">
-        <Button size="xs" variant="light" loading={restoring} onClick={onRestore}>
-          Restore
-        </Button>
-        <Button size="xs" variant="subtle" color="red" onClick={onDelete}>
-          Delete Permanently
-        </Button>
-      </Group>
+      {!readOnly && (
+        <Group gap="xs" wrap="nowrap">
+          <Button size="xs" variant="light" loading={restoring} onClick={onRestore}>
+            Restore
+          </Button>
+          <Button size="xs" variant="subtle" color="red" onClick={onDelete}>
+            Delete Permanently
+          </Button>
+        </Group>
+      )}
     </Group>
   );
 }

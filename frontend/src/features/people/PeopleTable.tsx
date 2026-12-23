@@ -10,7 +10,8 @@ import { formatQualifiedDate } from '../../lib/dates';
 interface PeopleTableProps {
   people: Person[];
   onEdit: (p: Person) => void;
-  onDelete: (p: Person) => void;
+  /** Left out when the case cannot be changed. */
+  onDelete?: (p: Person) => void;
 }
 
 export default function PeopleTable({ people, onEdit, onDelete }: PeopleTableProps) {
@@ -53,7 +54,9 @@ export default function PeopleTable({ people, onEdit, onDelete }: PeopleTablePro
               </Table.Td>
               <Table.Td>
                 <Group gap="xs" justify="flex-end" onClick={(e) => e.stopPropagation()}>
-                  <Button size="xs" variant="subtle" color="red" onClick={() => onDelete(p)}>Delete</Button>
+                  {onDelete && (
+                    <Button size="xs" variant="subtle" color="red" onClick={() => onDelete(p)}>Delete</Button>
+                  )}
                 </Group>
               </Table.Td>
             </Table.Tr>

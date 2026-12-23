@@ -9,6 +9,7 @@ import { useDisclosure } from '@mantine/hooks';
 import { caseQuery, documentsQuery, lifeEventsQuery, peopleQuery } from '../../api/queries';
 import ErrorMessage from '../../components/ErrorMessage';
 import { CASE_STATUS_COLOR, caseStatusLabel } from './options';
+import { useArchiveCase } from './useArchiveCase';
 import CaseFormModal from './CaseFormModal';
 import ClaimLineSummaryCard from './ClaimLineSummaryCard';
 import EventsMissingDocumentsCard from './EventsMissingDocumentsCard';
@@ -22,6 +23,7 @@ export default function CaseOverviewPage() {
   const docsQuery = useQuery(documentsQuery(caseId!));
   const people = useQuery(peopleQuery(caseId!)).data?.items ?? [];
   const [editOpened, editHandlers] = useDisclosure(false);
+  const archive = useArchiveCase();
 
   if (detailQuery.isLoading) return <Loader />;
   if (detailQuery.error) return <ErrorMessage error={detailQuery.error} title="Could not load this case" />;
@@ -40,9 +42,18 @@ export default function CaseOverviewPage() {
             <Badge size="lg" color={CASE_STATUS_COLOR[detail.status] ?? 'gray'}>
               {caseStatusLabel(detail.status)}
             </Badge>
-            <Button size="xs" variant="default" onClick={editHandlers.open}>Edit</Button>
+            {!detail.archived_at && (
+              <>
+                <Button size="xs" variant="default" onClick={editHandlers.open}>Edit</Button>
+                <Button size="xs" variant="default" loading={archive.isPending} onClick={() => archive.mutate(detail)}>
+                  Archive
+                </Button>
+              </>
+            )}
           </Group>
         </Group>
+        <ErrorMessage error={archive.error} title="Could not archive this case" />
+        {detail.notes && <Text size="sm" style={{ whiteSpace: 'pre-wrap' }}>{detail.notes}</Text>}
 
         <Group align="flex-start">
           <DocumentProgressCard progress={detail.progress} />

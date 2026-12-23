@@ -3,12 +3,14 @@
  * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
 
 import { useState } from 'react';
-import { Stack, Group, TextInput, Select, Checkbox, Divider, Button } from '@mantine/core';
+import { Stack, Group, TextInput, Select, Checkbox, Divider } from '@mantine/core';
 import type { DocumentStatus } from '../../api/documents';
 import { isEventOf, type LifeEvent } from '../../api/lifeevents';
 import type { Person } from '../../api/people';
 import PartialDateInput from '../../components/PartialDateInput';
 import ErrorMessage from '../../components/ErrorMessage';
+import FormButtons from '../../components/FormButtons';
+import FormFields from '../../components/FormFields';
 import { RECORDED_FIELDS, type DocumentFormValues, type PhaseValues } from './documentFormValues';
 import { fieldErrors } from '../../lib/errors';
 import { formatQualifiedDate, formatTimestampDate, localDay } from '../../lib/dates';
@@ -31,6 +33,8 @@ interface DocumentFormProps {
   /** Who checked the details, and when, as saved; null when unchecked or new. */
   checked: { by: string | null; at: string } | null;
   isNew: boolean;
+  /** Shows the record without letting it be changed. */
+  readOnly: boolean;
   people: Person[];
   lifeEvents: LifeEvent[];
   statuses: DocumentStatus[];
@@ -46,7 +50,7 @@ interface DocumentFormProps {
 }
 
 export default function DocumentForm({
-  initial, checked, isNew, people, lifeEvents, statuses, hidePerson, hideLifeEvent,
+  initial, checked, isNew, readOnly, people, lifeEvents, statuses, hidePerson, hideLifeEvent,
   saving, error, onSubmit, onCancel, onReload,
 }: DocumentFormProps) {
   const [values, setValues] = useState(initial);
@@ -116,166 +120,168 @@ export default function DocumentForm({
 
   return (
     <Stack>
-      {!hidePerson && (
-        <Select
-          label="Person"
-          data={personOptions(people)}
-          value={values.person_id}
-          onChange={(v) => setPerson(v ?? '')}
-          error={errors.person_id}
-          searchable
-          required
-        />
-      )}
-      <Group grow align="flex-start">
-        <Select
-          label="Type"
-          data={DOC_TYPE_OPTIONS}
-          value={values.document_type}
-          onChange={(v) => set('document_type', v ?? '')}
-          error={errors.document_type}
-          required
-        />
+      <FormFields readOnly={readOnly}>
+        {!hidePerson && (
+          <Select
+            label="Person"
+            data={personOptions(people)}
+            value={values.person_id}
+            onChange={(v) => setPerson(v ?? '')}
+            error={errors.person_id}
+            searchable
+            required
+          />
+        )}
+        <Group grow align="flex-start">
+          <Select
+            label="Type"
+            data={DOC_TYPE_OPTIONS}
+            value={values.document_type}
+            onChange={(v) => set('document_type', v ?? '')}
+            error={errors.document_type}
+            required
+          />
+          <TextInput
+            label="Title"
+            value={values.title}
+            onChange={(e) => set('title', e.currentTarget.value)}
+            error={errors.title}
+            required
+          />
+        </Group>
+
+        {!hideLifeEvent && (
+          <Select
+            label="Life Event"
+            description="Optional — groups this document under one of the person's events"
+            data={lifeEventOptions}
+            value={values.life_event_id}
+            onChange={(v) => setLifeEvent(v ?? '')}
+            error={errors.life_event_id}
+            disabled={!values.person_id}
+          />
+        )}
+
+        <Divider label="Document details" labelPosition="left" />
         <TextInput
-          label="Title"
-          value={values.title}
-          onChange={(e) => set('title', e.currentTarget.value)}
-          error={errors.title}
-          required
+          label="Issuing Authority"
+          value={values.issuing_authority}
+          onChange={(e) => set('issuing_authority', e.currentTarget.value)}
+          error={errors.issuing_authority}
         />
-      </Group>
+        <Group align="flex-start">
+          <PartialDateInput
+            label="Issue Date"
+            value={values.issue_date}
+            onChange={(v) => set('issue_date', v)}
+            error={errors.issue_date}
+          />
+          <PartialDateInput
+            label="Registration Date"
+            value={values.registration_date}
+            onChange={(v) => set('registration_date', v)}
+            error={errors.registration_date}
+          />
+        </Group>
 
-      {!hideLifeEvent && (
-        <Select
-          label="Life Event"
-          description="Optional — groups this document under one of the person's events"
-          data={lifeEventOptions}
-          value={values.life_event_id}
-          onChange={(v) => setLifeEvent(v ?? '')}
-          error={errors.life_event_id}
-          disabled={!values.person_id}
-        />
-      )}
-
-      <Divider label="Document details" labelPosition="left" />
-      <TextInput
-        label="Issuing Authority"
-        value={values.issuing_authority}
-        onChange={(e) => set('issuing_authority', e.currentTarget.value)}
-        error={errors.issuing_authority}
-      />
-      <Group align="flex-start">
+        <Divider label="As recorded in document" labelPosition="left" />
+        <Group grow align="flex-start">
+          <TextInput
+            label="Recorded Given Name"
+            value={values.recorded_given_name}
+            onChange={(e) => setRecorded('recorded_given_name', e.currentTarget.value)}
+            error={errors.recorded_given_name}
+          />
+          <TextInput
+            label="Recorded Surname"
+            value={values.recorded_surname}
+            onChange={(e) => setRecorded('recorded_surname', e.currentTarget.value)}
+            error={errors.recorded_surname}
+          />
+        </Group>
         <PartialDateInput
-          label="Issue Date"
-          value={values.issue_date}
-          onChange={(v) => set('issue_date', v)}
-          error={errors.issue_date}
-        />
-        <PartialDateInput
-          label="Registration Date"
-          value={values.registration_date}
-          onChange={(v) => set('registration_date', v)}
-          error={errors.registration_date}
-        />
-      </Group>
-
-      <Divider label="As recorded in document" labelPosition="left" />
-      <Group grow align="flex-start">
-        <TextInput
-          label="Recorded Given Name"
-          value={values.recorded_given_name}
-          onChange={(e) => setRecorded('recorded_given_name', e.currentTarget.value)}
-          error={errors.recorded_given_name}
+          label="Recorded Birth Date"
+          value={values.recorded_birth_date}
+          onChange={(v) => setRecorded('recorded_birth_date', v)}
+          error={errors.recorded_birth_date}
         />
         <TextInput
-          label="Recorded Surname"
-          value={values.recorded_surname}
-          onChange={(e) => setRecorded('recorded_surname', e.currentTarget.value)}
-          error={errors.recorded_surname}
+          label="Recorded Birth Place"
+          value={values.recorded_birth_place}
+          onChange={(e) => setRecorded('recorded_birth_place', e.currentTarget.value)}
+          error={errors.recorded_birth_place}
         />
-      </Group>
-      <PartialDateInput
-        label="Recorded Birth Date"
-        value={values.recorded_birth_date}
-        onChange={(v) => setRecorded('recorded_birth_date', v)}
-        error={errors.recorded_birth_date}
-      />
-      <TextInput
-        label="Recorded Birth Place"
-        value={values.recorded_birth_place}
-        onChange={(e) => setRecorded('recorded_birth_place', e.currentTarget.value)}
-        error={errors.recorded_birth_place}
-      />
 
-      {!isNew && (
-        <>
-          <Divider label="Collection status" labelPosition="left" />
-          {PHASES.map((phase) => (
-            <Group key={phase} grow align="flex-start">
-              <Select
-                label={PHASE_LABELS[phase]}
-                data={phaseStatusOptions(statuses, phase)}
-                value={values.phases[phase].status_id}
-                onChange={(v) => v && setPhase(phase, { status_id: v })}
-                error={errors[phaseStatusField(phase)]}
-              />
-              <TextInput
-                type="date"
-                label="Since"
-                max={today}
-                value={values.phases[phase].since}
-                onChange={(e) => setPhase(phase, {
-                  since: e.currentTarget.value,
-                  since_edited: e.currentTarget.value !== initial.phases[phase].since,
-                })}
-                error={errors[phaseSinceField(phase)]}
-              />
-              <TextInput
-                label="Reference"
-                placeholder="Order or case number"
-                value={values.phases[phase].reference}
-                onChange={(e) => setPhase(phase, { reference: e.currentTarget.value })}
-                error={errors[phaseReferenceField(phase)]}
-              />
-            </Group>
-          ))}
-        </>
-      )}
+        {!isNew && (
+          <>
+            <Divider label="Collection status" labelPosition="left" />
+            {PHASES.map((phase) => (
+              <Group key={phase} grow align="flex-start">
+                <Select
+                  label={PHASE_LABELS[phase]}
+                  data={phaseStatusOptions(statuses, phase)}
+                  value={values.phases[phase].status_id}
+                  onChange={(v) => v && setPhase(phase, { status_id: v })}
+                  error={errors[phaseStatusField(phase)]}
+                />
+                <TextInput
+                  type="date"
+                  label="Since"
+                  max={today}
+                  value={values.phases[phase].since}
+                  onChange={(e) => setPhase(phase, {
+                    since: e.currentTarget.value,
+                    since_edited: e.currentTarget.value !== initial.phases[phase].since,
+                  })}
+                  error={errors[phaseSinceField(phase)]}
+                />
+                <TextInput
+                  label="Reference"
+                  placeholder="Order or case number"
+                  value={values.phases[phase].reference}
+                  onChange={(e) => setPhase(phase, { reference: e.currentTarget.value })}
+                  error={errors[phaseReferenceField(phase)]}
+                />
+              </Group>
+            ))}
+          </>
+        )}
 
-      <Divider label="Notes & checks" labelPosition="left" />
-      <TextInput
-        label="Notes"
-        value={values.notes}
-        onChange={(e) => set('notes', e.currentTarget.value)}
-        error={errors.notes}
-      />
-      <Checkbox
-        label="Details checked against scan"
-        description={checkedDescription(values.details_checked, initial.details_checked, recordedChanged, checked)}
-        checked={values.details_checked}
-        onChange={(e) => set('details_checked', e.currentTarget.checked)}
-        error={errors.details_checked}
-      />
-      <Checkbox
-        label="For submission"
-        description="Part of the documents submitted with an application"
-        checked={values.for_submission}
-        onChange={(e) => set('for_submission', e.currentTarget.checked)}
-        error={errors.for_submission}
-      />
-
+        <Divider label="Notes & checks" labelPosition="left" />
+        <TextInput
+          label="Notes"
+          value={values.notes}
+          onChange={(e) => set('notes', e.currentTarget.value)}
+          error={errors.notes}
+        />
+        <Checkbox
+          label="Details checked against scan"
+          description={checkedDescription(values.details_checked, initial.details_checked, recordedChanged, checked)}
+          checked={values.details_checked}
+          onChange={(e) => set('details_checked', e.currentTarget.checked)}
+          error={errors.details_checked}
+        />
+        <Checkbox
+          label="For submission"
+          description="Part of the documents submitted with an application"
+          checked={values.for_submission}
+          onChange={(e) => set('for_submission', e.currentTarget.checked)}
+          error={errors.for_submission}
+        />
+      </FormFields>
       <ErrorMessage
         error={error}
         shownFields={SHOWN_FIELDS.filter((f) =>
           !(hidePerson && f === 'person_id') && !(hideLifeEvent && f === 'life_event_id'))}
         onReload={onReload}
       />
-      <Group justify="flex-end">
-        <Button variant="default" onClick={onCancel} disabled={saving}>Cancel</Button>
-        <Button onClick={() => onSubmit(values)} loading={saving}>
-          {isNew ? 'Add Document' : 'Save'}
-        </Button>
-      </Group>
+      <FormButtons
+        readOnly={readOnly}
+        saving={saving}
+        submitLabel={isNew ? 'Add Document' : 'Save'}
+        onSubmit={() => onSubmit(values)}
+        onCancel={onCancel}
+      />
     </Stack>
   );
 }

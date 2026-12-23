@@ -148,13 +148,14 @@ func (s *store) GetGlobalTrash(ctx context.Context) (*GlobalTrash, error) {
 		return nil, fmt.Errorf("iterate trashed cases: %w", err)
 	}
 
-	// For entity types: only include entities whose parent case is not trashed.
+	// For entity types: only include entities whose case is active. Those of an
+	// archived case are listed in its own trash.
 	personRows, err := platform.Conn(ctx, s.db).QueryContext(ctx, `
 		SELECT p.id::text, p.case_id::text, p.first_name, p.last_name,
 		       p.created_at, p.updated_at, p.deleted_at
 		FROM people p
-		JOIN cases c ON c.id = p.case_id
-		WHERE p.deleted_at IS NOT NULL AND c.deleted_at IS NULL
+		JOIN active_cases c ON c.id = p.case_id
+		WHERE p.deleted_at IS NOT NULL
 		ORDER BY p.deleted_at DESC`)
 	if err != nil {
 		return nil, fmt.Errorf("query trashed people globally: %w", err)
@@ -175,8 +176,8 @@ func (s *store) GetGlobalTrash(ctx context.Context) (*GlobalTrash, error) {
 		SELECT le.id::text, le.case_id::text, le.person_id::text, le.event_type::text,
 		       le.event_date, le.event_date_qualifier::text, le.event_date_end, le.created_at, le.updated_at, le.deleted_at
 		FROM life_events le
-		JOIN cases c ON c.id = le.case_id
-		WHERE le.deleted_at IS NOT NULL AND c.deleted_at IS NULL
+		JOIN active_cases c ON c.id = le.case_id
+		WHERE le.deleted_at IS NOT NULL
 		ORDER BY le.deleted_at DESC`)
 	if err != nil {
 		return nil, fmt.Errorf("query trashed life events globally: %w", err)
@@ -199,8 +200,8 @@ func (s *store) GetGlobalTrash(ctx context.Context) (*GlobalTrash, error) {
 		SELECT d.id::text, d.case_id::text, d.person_id::text, d.document_type::text, d.title,
 		       d.created_at, d.updated_at, d.deleted_at
 		FROM documents d
-		JOIN cases c ON c.id = d.case_id
-		WHERE d.deleted_at IS NOT NULL AND c.deleted_at IS NULL
+		JOIN active_cases c ON c.id = d.case_id
+		WHERE d.deleted_at IS NOT NULL
 		ORDER BY d.deleted_at DESC`)
 	if err != nil {
 		return nil, fmt.Errorf("query trashed documents globally: %w", err)
@@ -221,8 +222,8 @@ func (s *store) GetGlobalTrash(ctx context.Context) (*GlobalTrash, error) {
 		SELECT cl.id::text, cl.case_id::text, cl.root_person_id::text, cl.status::text,
 		       cl.created_at, cl.updated_at, cl.deleted_at
 		FROM claim_lines cl
-		JOIN cases c ON c.id = cl.case_id
-		WHERE cl.deleted_at IS NOT NULL AND c.deleted_at IS NULL
+		JOIN active_cases c ON c.id = cl.case_id
+		WHERE cl.deleted_at IS NOT NULL
 		ORDER BY cl.deleted_at DESC`)
 	if err != nil {
 		return nil, fmt.Errorf("query trashed claim lines globally: %w", err)
@@ -250,8 +251,10 @@ func (s *store) CaseDeletionRecord(ctx context.Context, caseID string) (*CaseDel
 	conn := platform.Conn(ctx, s.db)
 	// Lock everything about to be deleted, so the counts cannot change before
 	// the deletion commits: a concurrent permanent delete of a record in this
-	// case waits until this one finishes.
+	// case waits until this one finishes. The case is locked first, the order
+	// every write in a case uses, so the two cannot deadlock.
 	for _, q := range []string{
+		`SELECT id FROM cases WHERE id = $1 FOR UPDATE`,
 		`SELECT id FROM people WHERE case_id = $1 FOR UPDATE`,
 		`SELECT id FROM life_events WHERE case_id = $1 FOR UPDATE`,
 		`SELECT id FROM documents WHERE case_id = $1 FOR UPDATE`,

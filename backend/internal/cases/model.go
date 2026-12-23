@@ -9,16 +9,34 @@ import (
 	"time"
 
 	"github.com/tfior/doc-tracker/internal/activitylog"
+	"github.com/tfior/doc-tracker/platform"
 )
 
 type Case struct {
-	ID                  string    `json:"id"`
-	Title               string    `json:"title"`
-	Status              string    `json:"status"`
-	PrimaryRootPersonID *string   `json:"primary_root_person_id"`
-	Version             int       `json:"version"`
-	CreatedAt           time.Time `json:"created_at"`
-	UpdatedAt           time.Time `json:"updated_at"`
+	ID                  string     `json:"id"`
+	Title               string     `json:"title"`
+	Status              string     `json:"status"`
+	Notes               *string    `json:"notes"`
+	PrimaryRootPersonID *string    `json:"primary_root_person_id"`
+	ArchivedAt          *time.Time `json:"archived_at"`
+	Version             int        `json:"version"`
+	CreatedAt           time.Time  `json:"created_at"`
+	UpdatedAt           time.Time  `json:"updated_at"`
+}
+
+// ListFilter narrows the case list. An empty Status or Title matches every case.
+type ListFilter struct {
+	Archived bool
+	Status   string
+	Title    string
+}
+
+// UpdateCaseInput is a change to a case. A nil or unset field is left alone.
+type UpdateCaseInput struct {
+	Version int
+	Title   *string
+	Status  *string
+	Notes   platform.NullString
 }
 
 type ClaimLineSummary struct {
@@ -58,5 +76,5 @@ type ProgressCounter interface {
 
 // logFields is what the activity log compares when a case changes.
 func (c *Case) logFields() activitylog.Fields {
-	return activitylog.Fields{"title": c.Title, "status": c.Status}
+	return activitylog.Fields{"title": c.Title, "status": c.Status, "notes": c.Notes}
 }

@@ -15,6 +15,7 @@ import (
 
 // CaseChecker is what this module needs from the cases module.
 type CaseChecker interface {
+	RequireVisible(ctx context.Context, caseID string) error
 	RequireActive(ctx context.Context, caseID string) error
 }
 
@@ -67,20 +68,20 @@ func (s *Service) BumpVersions(ctx context.Context, caseID string, ids []string)
 }
 
 func (s *Service) ListPeople(ctx context.Context, caseID string) ([]Person, error) {
-	if err := s.cases.RequireActive(ctx, caseID); err != nil {
+	if err := s.cases.RequireVisible(ctx, caseID); err != nil {
 		return nil, platform.MapNotFound(err, ErrNotFound)
 	}
 	return s.store.ListPeople(ctx, caseID)
 }
 
-// DeletionImpact reports what deleting a person would take with them. For an
-// active person, that is what moves to the trash with them; for a person in the
+// DeletionImpact reports what deleting a person would take with them. For a
+// visible person, that is what moves to the trash with them; for a person in the
 // trash, everything a permanent delete would remove. The check and the counts
 // run in one transaction, so a trash or restore cannot fall between them.
 func (s *Service) DeletionImpact(ctx context.Context, caseID, personID string) (*DeletionImpact, error) {
 	var d *DeletionImpact
 	err := platform.WithTx(ctx, s.db, func(ctx context.Context) error {
-		err := s.store.RequireActive(ctx, caseID, personID)
+		err := s.store.RequireVisible(ctx, caseID, personID)
 		switch {
 		case errors.Is(err, ErrNotFound):
 			d, err = s.store.TrashedDeletionImpact(ctx, caseID, personID)
@@ -92,18 +93,27 @@ func (s *Service) DeletionImpact(ctx context.Context, caseID, personID string) (
 	return d, err
 }
 
-// RequireActive returns an error wrapping platform.ErrNotFound unless the person
-// exists in the case and is usable. Other modules call this through an
-// interface instead of querying the people table themselves.
+// RequireActive returns an error unless the person is visible and their case is
+// not archived. Other modules call this through an interface instead of
+// querying the people table themselves.
 func (s *Service) RequireActive(ctx context.Context, caseID, personID string) error {
-	return s.store.RequireActive(ctx, caseID, personID)
+	if err := s.requireCase(ctx, caseID); err != nil {
+		return err
+	}
+	return s.store.RequireVisible(ctx, caseID, personID)
+}
+
+// requireCase checks that the case can be changed. Every write starts with it,
+// before locking anything else (see cases.Service.RequireActive).
+func (s *Service) requireCase(ctx context.Context, caseID string) error {
+	return platform.MapNotFound(s.cases.RequireActive(ctx, caseID), ErrNotFound)
 }
 
 func (s *Service) CreatePerson(ctx context.Context, caseID, firstName, lastName string, input UpdatePersonInput) (*Person, error) {
 	var p *Person
 	err := platform.WithTx(ctx, s.db, func(ctx context.Context) error {
-		if err := s.cases.RequireActive(ctx, caseID); err != nil {
-			return platform.MapNotFound(err, ErrNotFound)
+		if err := s.requireCase(ctx, caseID); err != nil {
+			return err
 		}
 		var err error
 		if p, err = s.store.CreatePerson(ctx, caseID, firstName, lastName, input); err != nil {
@@ -127,7 +137,10 @@ func (s *Service) CreatePerson(ctx context.Context, caseID, firstName, lastName 
 func (s *Service) UpdatePerson(ctx context.Context, caseID, personID string, input UpdatePersonInput) (*Person, error) {
 	var p *Person
 	err := platform.WithTx(ctx, s.db, func(ctx context.Context) error {
-		if err := s.store.LockActive(ctx, caseID, personID); err != nil {
+		if err := s.requireCase(ctx, caseID); err != nil {
+			return err
+		}
+		if err := s.store.LockVisible(ctx, caseID, personID); err != nil {
 			return err
 		}
 		before, err := s.store.Get(ctx, caseID, personID)
@@ -156,7 +169,10 @@ func (s *Service) UpdatePerson(ctx context.Context, caseID, personID string, inp
 
 func (s *Service) DeletePerson(ctx context.Context, caseID, personID string, version int) error {
 	return platform.WithTx(ctx, s.db, func(ctx context.Context) error {
-		if err := s.store.LockActive(ctx, caseID, personID); err != nil {
+		if err := s.requireCase(ctx, caseID); err != nil {
+			return err
+		}
+		if err := s.store.LockVisible(ctx, caseID, personID); err != nil {
 			return err
 		}
 		before, err := s.store.Get(ctx, caseID, personID)
@@ -173,7 +189,7 @@ func (s *Service) DeletePerson(ctx context.Context, caseID, personID string, ver
 	})
 }
 
-// setLinks makes the person's active parents and children exactly the lists
+// setLinks makes the person's visible parents and children exactly the lists
 // given. A nil list leaves that side unchanged. Removals happen before
 // additions, so replacing a parent stays within the two-parent limit, and every
 // addition goes through the loop and limit checks.
@@ -181,11 +197,11 @@ func (s *Service) setLinks(ctx context.Context, caseID, personID string, parentI
 	if parentIDs == nil && childIDs == nil {
 		return nil
 	}
-	currentParents, err := s.store.ActiveParentIDs(ctx, personID)
+	currentParents, err := s.store.VisibleParentIDs(ctx, personID)
 	if err != nil {
 		return err
 	}
-	currentChildren, err := s.store.ActiveChildIDs(ctx, personID)
+	currentChildren, err := s.store.VisibleChildIDs(ctx, personID)
 	if err != nil {
 		return err
 	}
@@ -236,7 +252,7 @@ func (s *Service) setLinks(ctx context.Context, caseID, personID string, parentI
 			return platform.Invalid("A person cannot be their own parent.")
 		}
 		for _, id := range []string{l.child, l.parent} {
-			if err := s.store.RequireActive(ctx, caseID, id); err != nil {
+			if err := s.store.RequireVisible(ctx, caseID, id); err != nil {
 				return err
 			}
 		}

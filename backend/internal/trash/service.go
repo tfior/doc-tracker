@@ -17,6 +17,7 @@ var ErrNotFound = fmt.Errorf("%w in trash", platform.ErrNotFound)
 
 // CaseOwner is what this module needs from the cases module.
 type CaseOwner interface {
+	RequireNotArchived(ctx context.Context, caseID string) error
 	Restore(ctx context.Context, caseID string) error
 	PermanentDelete(ctx context.Context, caseID string) error
 }
@@ -106,14 +107,14 @@ func (s *Service) PermanentDeleteCase(ctx context.Context, caseID string) error 
 }
 
 func (s *Service) RestorePerson(ctx context.Context, caseID, personID string) error {
-	return s.run(ctx, func(ctx context.Context) error { return s.owners.People.Restore(ctx, caseID, personID) })
+	return s.runInCase(ctx, caseID, func(ctx context.Context) error { return s.owners.People.Restore(ctx, caseID, personID) })
 }
 
 // PermanentDeletePerson deletes a trashed person, and logs every record that
 // goes with them, in one transaction. Their shared marriages are handed over
 // first, so they are not among what goes.
 func (s *Service) PermanentDeletePerson(ctx context.Context, caseID, personID string) error {
-	return s.run(ctx, func(ctx context.Context) error {
+	return s.runInCase(ctx, caseID, func(ctx context.Context) error {
 		if err := s.owners.Marriages.HandOverMarriages(ctx, caseID, personID); err != nil {
 			return err
 		}
@@ -127,13 +128,13 @@ func (s *Service) PermanentDeletePerson(ctx context.Context, caseID, personID st
 }
 
 func (s *Service) RestoreLifeEvent(ctx context.Context, caseID, eventID string) error {
-	return s.run(ctx, func(ctx context.Context) error { return s.owners.LifeEvents.Restore(ctx, caseID, eventID) })
+	return s.runInCase(ctx, caseID, func(ctx context.Context) error { return s.owners.LifeEvents.Restore(ctx, caseID, eventID) })
 }
 
 // PermanentDeleteLifeEvent deletes a trashed life event, and logs every
 // document that goes with it, in one transaction.
 func (s *Service) PermanentDeleteLifeEvent(ctx context.Context, caseID, eventID string) error {
-	return s.run(ctx, func(ctx context.Context) error {
+	return s.runInCase(ctx, caseID, func(ctx context.Context) error {
 		for _, d := range s.owners.WithLifeEvent {
 			if err := d.LogDeletedWithLifeEvent(ctx, caseID, eventID); err != nil {
 				return err
@@ -144,19 +145,31 @@ func (s *Service) PermanentDeleteLifeEvent(ctx context.Context, caseID, eventID 
 }
 
 func (s *Service) RestoreDocument(ctx context.Context, caseID, docID string) error {
-	return s.run(ctx, func(ctx context.Context) error { return s.owners.Documents.Restore(ctx, caseID, docID) })
+	return s.runInCase(ctx, caseID, func(ctx context.Context) error { return s.owners.Documents.Restore(ctx, caseID, docID) })
 }
 
 func (s *Service) PermanentDeleteDocument(ctx context.Context, caseID, docID string) error {
-	return s.run(ctx, func(ctx context.Context) error { return s.owners.Documents.PermanentDelete(ctx, caseID, docID) })
+	return s.runInCase(ctx, caseID, func(ctx context.Context) error { return s.owners.Documents.PermanentDelete(ctx, caseID, docID) })
 }
 
 func (s *Service) RestoreClaimLine(ctx context.Context, caseID, lineID string) error {
-	return s.run(ctx, func(ctx context.Context) error { return s.owners.ClaimLines.Restore(ctx, caseID, lineID) })
+	return s.runInCase(ctx, caseID, func(ctx context.Context) error { return s.owners.ClaimLines.Restore(ctx, caseID, lineID) })
 }
 
 func (s *Service) PermanentDeleteClaimLine(ctx context.Context, caseID, lineID string) error {
-	return s.run(ctx, func(ctx context.Context) error { return s.owners.ClaimLines.PermanentDelete(ctx, caseID, lineID) })
+	return s.runInCase(ctx, caseID, func(ctx context.Context) error { return s.owners.ClaimLines.PermanentDelete(ctx, caseID, lineID) })
+}
+
+// runInCase is run for a change to a record in a case. An archived case is
+// read-only, its trash included, so the change is refused if the case is
+// archived. The case is checked, and locked, before anything else is.
+func (s *Service) runInCase(ctx context.Context, caseID string, fn func(ctx context.Context) error) error {
+	return s.run(ctx, func(ctx context.Context) error {
+		if err := s.owners.Cases.RequireNotArchived(ctx, caseID); err != nil {
+			return err
+		}
+		return fn(ctx)
+	})
 }
 
 // run executes one owner call as a unit of work and reports a missing entity

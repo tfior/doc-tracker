@@ -10,6 +10,7 @@ import {
   documentsQuery, documentStatusesQuery, invalidateCase, lifeEventsQuery, peopleQuery,
 } from '../../api/queries';
 import { changedFields } from '../../lib/changes';
+import { useCaseReadOnly } from '../cases/useCaseReadOnly';
 import DocumentForm from './DocumentForm';
 import { documentFormValues, documentInput, RECORDED_FIELDS, type DocumentFormValues } from './documentFormValues';
 
@@ -26,9 +27,10 @@ interface DocumentFormModalProps {
 }
 
 export default function DocumentFormModal(props: DocumentFormModalProps) {
-  const { record, opened, onClose } = props;
+  const { caseId, record, opened, onClose } = props;
+  const readOnly = useCaseReadOnly(caseId);
   return (
-    <Modal opened={opened} onClose={onClose} title={record ? `Edit — ${record.title}` : 'Add Document'} size="xl">
+    <Modal opened={opened} onClose={onClose} title={record ? `${readOnly ? '' : 'Edit — '}${record.title}` : 'Add Document'} size="xl">
       <DocumentFormBody {...props} />
     </Modal>
   );
@@ -38,6 +40,7 @@ export default function DocumentFormModal(props: DocumentFormModalProps) {
 // the record as it was when opened, and saves against that version.
 function DocumentFormBody({ caseId, record, onClose, lockedPersonId, lockedLifeEventId }: DocumentFormModalProps) {
   const queryClient = useQueryClient();
+  const readOnly = useCaseReadOnly(caseId);
   const people = useQuery(peopleQuery(caseId)).data?.items ?? [];
   const lifeEvents = useQuery(lifeEventsQuery(caseId)).data?.items ?? [];
   const statuses = useQuery(documentStatusesQuery()).data ?? [];
@@ -76,6 +79,7 @@ function DocumentFormBody({ caseId, record, onClose, lockedPersonId, lockedLifeE
         ? { by: base.details_checked_by?.name ?? null, at: base.details_checked_at }
         : null}
       isNew={!base}
+      readOnly={readOnly}
       people={people}
       lifeEvents={lifeEvents}
       statuses={statuses}

@@ -27,14 +27,14 @@ An authenticated user of the application. All users have shared access to all ca
 ---
 
 ### ActivityLog
-An append-only record of a write action performed by a user. Captured on every create, update, delete, restore, and permanent delete across all case-scoped entities, in the same database transaction as the change it records. Display (activity feed UI) is deferred post-MVP; data capture is required from Milestone 2 onward.
+An append-only record of a write action performed by a user. Captured on every create, update, archive, unarchive, delete, restore, and permanent delete across all case-scoped entities, in the same database transaction as the change it records. Display (activity feed UI) is deferred post-MVP; data capture is required from Milestone 2 onward.
 
 | Field | Type | Notes |
 |---|---|---|
 | id | uuid | |
 | case_id | uuid | FK → Case |
 | user_id | uuid | FK → User |
-| action | enum | created, updated, deleted (moved to trash), restored, permanently_deleted |
+| action | enum | created, updated, archived, unarchived, deleted (moved to trash), restored, permanently_deleted |
 | entity_type | enum | case, person, person_relationship, life_event, document, file_attachment, claim_line, application |
 | entity_id | uuid | ID of the affected entity |
 | entity_name | text | Human-readable label at the time of the action (e.g. "Birth life event for Giuseppe Rossi", "Italian Birth Certificate") |
@@ -69,14 +69,14 @@ Archiving is a state, not a status. An archived case keeps its status, is hidden
 |---|---|---|
 | id | uuid | |
 | title | text | |
-| status | enum | active, on_hold, complete |
+| status | enum | in_progress, on_hold, complete; default `in_progress` |
 | pursued_root_person_id | uuid? | FK → Person; the root ancestor this case pursues; null until chosen |
 | notes | text? | |
 | archived_at | timestamp? | null = not archived; set = archived |
 | version | integer | increases on every change; used to detect concurrent edits |
 | created_at | timestamp | |
 | updated_at | timestamp | |
-| deleted_at | timestamp? | null = active; set = trashed |
+| deleted_at | timestamp? | null = not trashed; set = trashed |
 
 ---
 
@@ -98,7 +98,7 @@ One applicant's claim through one root ancestor: the applicant, the root ancesto
 | version | integer | increases on every change; used to detect concurrent edits |
 | created_at | timestamp | |
 | updated_at | timestamp | |
-| deleted_at | timestamp? | null = active; set = trashed |
+| deleted_at | timestamp? | null = not trashed; set = trashed |
 
 ---
 
@@ -158,7 +158,7 @@ A Person has no birth or death fields of its own. Birth date, birth place, death
 | version | integer | increases on every change; used to detect concurrent edits |
 | created_at | timestamp | |
 | updated_at | timestamp | |
-| deleted_at | timestamp? | null = active; set = trashed |
+| deleted_at | timestamp? | null = not trashed; set = trashed |
 
 **Deferred:** `canonical_person_id` (nullable FK → Person) for cross-case linking. Add when needed.
 
@@ -204,7 +204,7 @@ A LifeEvent may be reassigned to a different Person within the same Case. Cross-
 | version | integer | increases on every change; used to detect concurrent edits |
 | created_at | timestamp | |
 | updated_at | timestamp | |
-| deleted_at | timestamp? | null = active; set = trashed |
+| deleted_at | timestamp? | null = not trashed; set = trashed |
 
 ---
 
@@ -294,7 +294,7 @@ A Document may be reassigned to a different LifeEvent within the same Case, incl
 | version | integer | increases on every change; used to detect concurrent edits |
 | created_at | timestamp | |
 | updated_at | timestamp | |
-| deleted_at | timestamp? | null = active; set = trashed |
+| deleted_at | timestamp? | null = not trashed; set = trashed |
 
 ---
 
@@ -361,7 +361,7 @@ A **supporting** file is anything else worth keeping with the document, such as 
 
 8. A Case pursues at most one root ancestor, named by `pursued_root_person_id`. It is null until chosen, must be the root ancestor of at least one ClaimLine in the Case, and cannot be changed or cleared while any ClaimLine is pursued. The refusal says so.
 9. No two applicants in a Case claim through different root ancestors. This is enforced by the Case's pursued root ancestor: only ClaimLines to it can be pursued.
-10. An archived Case is hidden from the default case list and is read-only: nothing in it can be added, changed, or deleted until it is unarchived. Archiving does not change the Case's status, and an archived Case is never purged.
+10. An archived Case is not active. It is hidden from the default case list but can still be opened, and it is read-only: nothing in it can be added, changed, deleted, restored, or permanently deleted, and the Case itself cannot be edited or trashed, until it is unarchived. Archiving does not change the Case's status. Neither an archived Case nor anything in its trash is ever purged. Its trashed records appear in its own trash view, not the global one.
 
 ### Claim Lines
 
@@ -369,7 +369,7 @@ A **supporting** file is anything else worth keeping with the document, such as 
 12. For now, a Case has at most one ClaimLine per applicant and root ancestor. This restriction is temporary: several per pair, each with a different path, is planned.
 13. A ClaimLine can be marked pursued only if it is eligible and its root ancestor is the Case's pursued root ancestor. An applicant has at most one pursued ClaimLine. While a ClaimLine is pursued, its status cannot be changed away from `eligible`; the refusal says to unmark it first.
 14. A parent-child relationship used by any ClaimLine's path cannot be removed. The refusal names the ClaimLines that depend on it.
-15. A ClaimLine is active only while its applicant, its root ancestor and every person on its path are active. While anyone on the path is trashed, the ClaimLine is hidden and frozen.
+15. A ClaimLine is visible only while its applicant, its root ancestor and every person on its path are visible. While anyone on the path is trashed, the ClaimLine is hidden and frozen.
 16. Permanently deleting a Person permanently deletes every ClaimLine whose path includes them.
 
 ### Applications
@@ -386,7 +386,7 @@ A **supporting** file is anything else worth keeping with the document, such as 
 23. `spouse_person_id` must refer to a Person in the same Case, other than the event's `person_id`.
 24. A Person's LifeEvents are those where they are the `person_id` or the `spouse_person_id`. A shared marriage and its Documents appear under both people.
 25. A flat-field spouse can be promoted to a Person by creating the Person and then linking the marriage to them; the save that sets the link clears the flat fields. A one-step promotion is deferred.
-26. A shared marriage is hidden, frozen, or permanently deleted along with a Person only when that is true of both spouses. If one spouse is trashed, the marriage stays active under the other. If one spouse is permanently deleted, the marriage and its Documents stay with the surviving spouse, who becomes the event's `person_id` if they were not already, and the deleted spouse's name, birth date, and birth place are kept in the flat spouse fields.
+26. A shared marriage is hidden, frozen, or permanently deleted along with a Person only when that is true of both spouses. If one spouse is trashed, the marriage stays visible under the other. If one spouse is permanently deleted, the marriage and its Documents stay with the surviving spouse, who becomes the event's `person_id` if they were not already, and the deleted spouse's name, birth date, and birth place are kept in the flat spouse fields.
 
 ### Document Phases
 
@@ -411,7 +411,7 @@ A **supporting** file is anything else worth keeping with the document, such as 
 
 36. A Document in the packet that is not ready reports why: each phase that is not complete, and whether the details have been checked.
 37. Readiness does not depend on whether a file has been uploaded. A ready Document with no submission file is reported by the Application Files export.
-38. Case progress is the count of the case's active Documents in the packet in each readiness status. A Case with no Documents in the packet reports zero in every status.
+38. Case progress is the count of the case's visible Documents in the packet in each readiness status. A Case with no Documents in the packet reports zero in every status.
 39. The outstanding list for a case contains every Document in the packet that is not ready. Each appears once, under the earliest thing it is waiting on, in this order: official copy, amendment, apostille, translation, details check. It has been waiting since the phase it is waiting on entered its current status; when it is waiting on the details check, since the last of its phases entered its current status. The list can be grouped by that stage or by Person, and sorted by how long each Document has been waiting.
 40. A Document that is not for submission, or not needed, is outside the packet. It is tracked like any other, but has no readiness, is not counted in case progress or listed as outstanding, belongs to no Application's Documents, and is left out of the Application Files export. It appears in the All Files export.
 41. The age of a Document's current copy is derived from `issue_date` when that is a full date. It is reported in days and need only be broadly accurate. It is shown wherever an Application's Documents are listed. The app applies no age limit; whether a copy is too old for a venue is the user's judgement.
@@ -459,12 +459,12 @@ A **supporting** file is anything else worth keeping with the document, such as 
 64. ActivityLog entries are append-only. They are never updated. They are removed only when their Case is permanently deleted.
 65. `ActivityLog.entity_name` is captured at the time of the action and is not updated if the entity is later renamed or deleted.
 66. `ActivityLog.changes` stores field-level diffs for `updated` actions only, with the old and new value of each field whose value changed. It is null for all other actions.
-67. Activity log entries are written for all write operations on case-scoped entities (cases, people, person relationships, life events, documents, file attachments, claim lines, applications), including archive, restore, and permanent delete. Permanently deleting a record also logs a `permanently_deleted` entry for each record deleted with it.
+67. Activity log entries are written for all write operations on case-scoped entities (cases, people, person relationships, life events, documents, file attachments, claim lines, applications), including archive, unarchive, restore, and permanent delete. Permanently deleting a record also logs a `permanently_deleted` entry for each record deleted with it.
 68. An activity log entry is written in the same database transaction as the change it records. If either fails, neither is saved.
 
 ### Soft-delete and Trash
 
-69. Case, Person, LifeEvent, Document, and ClaimLine have a `deleted_at` column. A null value means active; a non-null value means trashed. Application, ClaimLineMember, PersonRelationship, DocumentNamedPerson, and FileAttachment have no soft-delete.
+69. Case, Person, LifeEvent, Document, and ClaimLine have a `deleted_at` column. A null value means not trashed; a non-null value means trashed. Application, ClaimLineMember, PersonRelationship, DocumentNamedPerson, and FileAttachment have no soft-delete.
 70. All read queries filter `WHERE deleted_at IS NULL`. Trashed entities are excluded from normal results and only appear in the trash view.
 71. Only directly-deleted entities appear in the trash. Children of a trashed entity are hidden implicitly — their own `deleted_at` remains null and they do not appear in the trash independently.
 72. A trashed entity and all its implicitly-hidden children are frozen: no edits, no reassignment, no new children may be added until the parent is restored.
@@ -474,7 +474,7 @@ A **supporting** file is anything else worth keeping with the document, such as 
 76. Permanently deleting a Case, by a user or by the 30-day purge, writes a CaseDeletionRecord in the same transaction. The case's ActivityLog entries are deleted with it.
 77. If a LifeEvent is permanently deleted, its Documents are also permanently deleted (CASCADE). If the user wants a Document to survive the deletion of its LifeEvent, they must reassign the Document to another event (or ungroup it) before deleting the event.
 78. Before a Person or LifeEvent is moved to the trash or permanently deleted, the user is told what goes with it: for a LifeEvent, the number of its Documents; for a Person, the number of their LifeEvents and Documents, any ClaimLine rooted at them, and any ClaimLine whose path includes them.
-79. If a user explicitly deletes a child entity while its parent is still active (e.g., deletes a Document while the Person and LifeEvent are active), that child appears in the trash independently and follows its own 30-day clock.
+79. If a user explicitly deletes a child entity while its parent is not trashed (e.g., deletes a Document while the Person and LifeEvent are not trashed), that child appears in the trash independently and follows its own 30-day clock.
 80. PersonRelationship uses hard-delete only. Deleted relationships are gone immediately with no trash period.
 
 ### Reassignment
@@ -498,7 +498,7 @@ A **supporting** file is anything else worth keeping with the document, such as 
 - Partial and qualified dates, and recorded ages
 - Other people named in a document, and a comparison of recorded details for each person and along each claim line, editable in place
 - Marriages between two people in a case (one shared marriage event)
-- Case statuses (active, on hold, complete), archiving, and case notes
+- Case statuses, archiving, and case notes
 - Claim lines as stored paths from root ancestor to applicant; one pursued line per applicant, all to the case's pursued root ancestor
 - Applications: applicants grouped by venue, with derived documents, status, and copies required
 - Case list with status filter and title search

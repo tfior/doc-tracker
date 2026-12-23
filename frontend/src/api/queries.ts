@@ -6,15 +6,15 @@
 // read, refreshed, or reloaded after a version conflict.
 
 import { queryOptions, type QueryClient } from '@tanstack/react-query';
-import { listCases, getCase } from './cases';
+import { listCases, getCase, type CaseFilter } from './cases';
 import { listPeople } from './people';
 import { listLifeEvents } from './lifeevents';
 import { listDocuments, listDocumentStatuses } from './documents';
 import { listClaimLines } from './claimlines';
 import { getCaseTrash, getGlobalTrash } from './trash';
 
-export const casesQuery = () =>
-  queryOptions({ queryKey: ['cases'], queryFn: listCases });
+export const casesQuery = (filter: CaseFilter) =>
+  queryOptions({ queryKey: ['cases', 'list', filter], queryFn: () => listCases(filter) });
 
 export const caseQuery = (caseId: string) =>
   queryOptions({ queryKey: ['cases', caseId], queryFn: () => getCase(caseId) });

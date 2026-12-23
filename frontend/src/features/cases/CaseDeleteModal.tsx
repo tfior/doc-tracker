@@ -5,7 +5,7 @@
 import { useQueryClient } from '@tanstack/react-query';
 import { Text } from '@mantine/core';
 import { deleteCase, type Case } from '../../api/cases';
-import { casesQuery } from '../../api/queries';
+import { caseQuery } from '../../api/queries';
 import ConfirmDeleteModal from '../../components/ConfirmDeleteModal';
 import { useVersionedDelete } from '../../components/useVersionedDelete';
 
@@ -20,7 +20,7 @@ export default function CaseDeleteModal({ record, opened, onClose }: CaseDeleteM
   const d = useVersionedDelete({
     record, opened, onClose,
     remove: (c) => deleteCase(c.id, c.version),
-    load: async () => (await queryClient.fetchQuery({ ...casesQuery(), staleTime: 0 })).items,
+    load: async () => [await queryClient.fetchQuery({ ...caseQuery(record!.id), staleTime: 0 })],
     onDeleted: () => {
       queryClient.invalidateQueries({ queryKey: ['cases'] });
       queryClient.invalidateQueries({ queryKey: ['global-trash'] });

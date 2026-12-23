@@ -6,6 +6,7 @@ import { useState } from 'react';
 import { Divider, Group, Text, Button, Stack } from '@mantine/core';
 import { useDisclosure } from '@mantine/hooks';
 import type { LifeEvent } from '../../api/lifeevents';
+import { useCaseReadOnly } from '../cases/useCaseReadOnly';
 import { eventTypeLabel } from './options';
 import LifeEventFormModal from './LifeEventFormModal';
 import LifeEventDeleteModal from './LifeEventDeleteModal';
@@ -21,6 +22,7 @@ interface LifeEventListSectionProps {
 
 /** A person's life events, managed from inside the person's modal. */
 export default function LifeEventListSection({ caseId, personId, lifeEvents, onChanged }: LifeEventListSectionProps) {
+  const readOnly = useCaseReadOnly(caseId);
   const [formOpened, formHandlers] = useDisclosure(false);
   const [deleteOpened, deleteHandlers] = useDisclosure(false);
   const [editing, setEditing] = useState<LifeEvent | null>(null);
@@ -41,7 +43,7 @@ export default function LifeEventListSection({ caseId, personId, lifeEvents, onC
       <Divider mt="xs" />
       <Group justify="space-between" align="center">
         <Text fw={500} size="sm">Life Events</Text>
-        <Button size="xs" variant="light" onClick={() => openForm(null)}>Add</Button>
+        {!readOnly && <Button size="xs" variant="light" onClick={() => openForm(null)}>Add</Button>}
       </Group>
       {lifeEvents.length === 0 && <Text size="sm" c="dimmed">No life events yet.</Text>}
       <Stack gap="xs">
@@ -56,8 +58,10 @@ export default function LifeEventListSection({ caseId, personId, lifeEvents, onC
               </Text>
             </div>
             <Group gap="xs" wrap="nowrap">
-              <Button size="xs" variant="subtle" onClick={() => openForm(le)}>Edit</Button>
-              <Button size="xs" variant="subtle" color="red" onClick={() => openDelete(le)}>Delete</Button>
+              <Button size="xs" variant="subtle" onClick={() => openForm(le)}>{readOnly ? 'View' : 'Edit'}</Button>
+              {!readOnly && (
+                <Button size="xs" variant="subtle" color="red" onClick={() => openDelete(le)}>Delete</Button>
+              )}
             </Group>
           </Group>
         ))}

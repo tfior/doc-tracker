@@ -277,9 +277,9 @@ After this milestone the app answers "what is still outstanding on this case?".
 
 ### Backend
 
-- [ ] Case status becomes active, on hold, or complete; `archived_at` with archive and unarchive actions; notes
-- [ ] An archived case is read-only, enforced where "is this active?" is answered
-- [ ] Case list: status filter, archived filter, title search
+- [x] Case status becomes in progress, on hold, or complete; `archived_at` with archive and unarchive actions; notes
+- [x] An archived case is read-only, enforced where "is this active?" is answered
+- [x] Case list: status filter, archived filter, title search
 - [ ] `pursued_root_person_id` replaces `primary_root_person_id`, with its rules
 - [ ] Claim lines gain an applicant and a stored path, found from the family links; no two with the same path, and for now one per applicant and root ancestor
 - [ ] The pursued flag: one per applicant, eligible only, to the case's pursued root ancestor; status locked while pursued
@@ -292,8 +292,8 @@ After this milestone the app answers "what is still outstanding on this case?".
 
 ### Frontend
 
-- [ ] Case form: status, notes, archive and unarchive
-- [ ] Case list: status filter, archived view, title search, progress beside each case
+- [x] Case form: status, notes, archive and unarchive
+- [x] Case list: status filter, archived view, title search, progress beside each case
 - [ ] Claim Lines screen grouped by applicant: choose the case's pursued root ancestor, mark each applicant's pursued line with lines to other ancestors dimmed, and choose a path when more than one exists
 - [ ] Applications screen: create and edit applications; each shows its documents in packet order with their readiness and the age of each copy
 - [ ] Deleting an application warns that it is permanent
