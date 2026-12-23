@@ -93,7 +93,7 @@ const (
 )
 
 // requireSpouse checks, before the event is locked, that a spouse being linked
-// is an active person in the case. It returns platform.ErrNotFound when they
+// is a visible person in the case. It returns platform.ErrNotFound when they
 // are not, for checkMarriage to report.
 func (s *Service) requireSpouse(ctx context.Context, caseID string, input UpdateLifeEventInput) error {
 	if !input.SpousePersonID.Valid {
@@ -103,7 +103,7 @@ func (s *Service) requireSpouse(ctx context.Context, caseID string, input Update
 }
 
 // checkMarriage checks the spouse and divorce details a write would leave on
-// an event: only a marriage has them; a linked spouse is another active
+// an event: only a marriage has them; a linked spouse is another visible
 // person in the case; and a marriage with a linked spouse has no flat spouse
 // details. before is the event as stored, or nil on create; spouseErr is what
 // requireSpouse returned.
@@ -175,6 +175,7 @@ func checkMarriage(before *LifeEvent, personID, eventType string, input UpdateLi
 
 // CaseChecker is what this module needs from the cases module.
 type CaseChecker interface {
+	RequireVisible(ctx context.Context, caseID string) error
 	RequireActive(ctx context.Context, caseID string) error
 }
 
@@ -206,20 +207,20 @@ func (s *Service) SetDocumentMover(documents DocumentMover) {
 }
 
 func (s *Service) ListLifeEvents(ctx context.Context, caseID string) ([]LifeEvent, error) {
-	if err := s.cases.RequireActive(ctx, caseID); err != nil {
+	if err := s.cases.RequireVisible(ctx, caseID); err != nil {
 		return nil, platform.MapNotFound(err, ErrNotFound)
 	}
 	return s.store.ListLifeEvents(ctx, caseID)
 }
 
-// DeletionImpact reports what deleting a life event would take with it. For an
-// active event, that is what moves to the trash with it; for an event in the
+// DeletionImpact reports what deleting a life event would take with it. For a
+// visible event, that is what moves to the trash with it; for an event in the
 // trash, everything a permanent delete would remove. The check and the counts
 // run in one transaction, so a trash or restore cannot fall between them.
 func (s *Service) DeletionImpact(ctx context.Context, caseID, eventID string) (*DeletionImpact, error) {
 	var d *DeletionImpact
 	err := platform.WithTx(ctx, s.db, func(ctx context.Context) error {
-		_, err := s.store.RequireActive(ctx, caseID, eventID)
+		_, err := s.store.RequireVisible(ctx, caseID, eventID)
 		switch {
 		case errors.Is(err, ErrNotFound):
 			d, err = s.store.TrashedDeletionImpact(ctx, caseID, eventID)
@@ -231,16 +232,28 @@ func (s *Service) DeletionImpact(ctx context.Context, caseID, eventID string) (*
 	return d, err
 }
 
-// RequireActive returns the event's person, or an error wrapping
-// platform.ErrNotFound unless the life event is active. Other modules call
-// this through an interface instead of querying the life_events table.
+// RequireActive returns the event's person, or an error unless the life event
+// is visible and its case is not archived. Other modules call this through an
+// interface instead of querying the life_events table.
 func (s *Service) RequireActive(ctx context.Context, caseID, eventID string) (string, error) {
-	return s.store.RequireActive(ctx, caseID, eventID)
+	if err := s.requireCase(ctx, caseID); err != nil {
+		return "", err
+	}
+	return s.store.RequireVisible(ctx, caseID, eventID)
+}
+
+// requireCase checks that the case can be changed. Every write starts with it,
+// before locking anything else (see cases.Service.RequireActive).
+func (s *Service) requireCase(ctx context.Context, caseID string) error {
+	return platform.MapNotFound(s.cases.RequireActive(ctx, caseID), ErrNotFound)
 }
 
 func (s *Service) CreateLifeEvent(ctx context.Context, caseID, personID, eventType string, input UpdateLifeEventInput) (*LifeEvent, error) {
 	var le *LifeEvent
 	err := platform.WithTx(ctx, s.db, func(ctx context.Context) error {
+		if err := s.requireCase(ctx, caseID); err != nil {
+			return err
+		}
 		touched := vitalPeople("", "", personID, eventType)
 		if err := s.lockPeople(ctx, touched); err != nil {
 			return err
@@ -306,6 +319,9 @@ func (s *Service) SetVitalEvent(ctx context.Context, caseID, personID, eventType
 func (s *Service) UpdateLifeEvent(ctx context.Context, caseID, eventID string, input UpdateLifeEventInput) (*LifeEvent, error) {
 	var le *LifeEvent
 	err := platform.WithTx(ctx, s.db, func(ctx context.Context) error {
+		if err := s.requireCase(ctx, caseID); err != nil {
+			return err
+		}
 		if input.PersonID != nil {
 			if s.documents == nil {
 				return errors.New("lifeevents: document mover not set")
@@ -336,7 +352,7 @@ func (s *Service) UpdateLifeEvent(ctx context.Context, caseID, eventID string, i
 			return err
 		}
 		spouseErr := s.requireSpouse(ctx, caseID, input)
-		if _, err := s.store.LockActive(ctx, caseID, eventID); err != nil {
+		if _, err := s.store.LockVisible(ctx, caseID, eventID); err != nil {
 			return err
 		}
 		before, err := s.store.Get(ctx, caseID, eventID)
@@ -378,11 +394,14 @@ func (s *Service) UpdateLifeEvent(ctx context.Context, caseID, eventID string, i
 
 func (s *Service) DeleteLifeEvent(ctx context.Context, caseID, eventID string, version int) error {
 	return platform.WithTx(ctx, s.db, func(ctx context.Context) error {
+		if err := s.requireCase(ctx, caseID); err != nil {
+			return err
+		}
 		o, err := s.lockOwner(ctx, caseID, eventID)
 		if err != nil {
 			return err
 		}
-		if _, err := s.store.LockActive(ctx, caseID, eventID); err != nil {
+		if _, err := s.store.LockVisible(ctx, caseID, eventID); err != nil {
 			return err
 		}
 		before, err := s.store.Get(ctx, caseID, eventID)
@@ -430,7 +449,7 @@ func (s *Service) Restore(ctx context.Context, caseID, eventID string) error {
 }
 
 // requireEitherSpouse refuses to restore a life event unless one of its people
-// is active: its person, or for a shared marriage either spouse (rule 26).
+// is visible: its person, or for a shared marriage either spouse (rule 26).
 func (s *Service) requireEitherSpouse(ctx context.Context, caseID string, p Peeked) error {
 	err := s.people.RequireActive(ctx, caseID, p.PersonID)
 	if errors.Is(err, platform.ErrNotFound) && p.SpouseID != "" {

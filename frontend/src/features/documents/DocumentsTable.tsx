@@ -19,6 +19,8 @@ interface DocumentsTableProps {
   documents: Document[];
   people: Person[];
   statuses: DocumentStatus[];
+  /** Shows statuses as text, and offers no delete. */
+  readOnly: boolean;
   onEdit: (doc: Document) => void;
   onDelete: (doc: Document) => void;
 }
@@ -29,7 +31,7 @@ interface StatusChange {
   statusId: string;
 }
 
-export default function DocumentsTable({ caseId, documents, people, statuses, onEdit, onDelete }: DocumentsTableProps) {
+export default function DocumentsTable({ caseId, documents, people, statuses, readOnly, onEdit, onDelete }: DocumentsTableProps) {
   const queryClient = useQueryClient();
 
   const statusChange = useMutation({
@@ -92,16 +94,18 @@ export default function DocumentsTable({ caseId, documents, people, statuses, on
                   )}
                 </Table.Td>
                 {PHASES.map((phase) => (
-                  <Table.Td key={phase} onClick={(e) => e.stopPropagation()}>
-                    <Select
-                      size="xs"
-                      aria-label={`${PHASE_LABELS[phase]} status of ${d.title}`}
-                      data={phaseStatusOptions(statuses, phase)}
-                      value={phaseStatus(d, phase).id}
-                      disabled={saving}
-                      onChange={(v) => v && statusChange.mutate({ doc: d, phase, statusId: v })}
-                      styles={{ input: { minHeight: 'unset', fontSize: '11px' } }}
-                    />
+                  <Table.Td key={phase} onClick={(e) => { if (!readOnly) e.stopPropagation(); }}>
+                    {readOnly ? <Text size="xs">{phaseStatus(d, phase).label}</Text> : (
+                      <Select
+                        size="xs"
+                        aria-label={`${PHASE_LABELS[phase]} status of ${d.title}`}
+                        data={phaseStatusOptions(statuses, phase)}
+                        value={phaseStatus(d, phase).id}
+                        disabled={saving}
+                        onChange={(v) => v && statusChange.mutate({ doc: d, phase, statusId: v })}
+                        styles={{ input: { minHeight: 'unset', fontSize: '11px' } }}
+                      />
+                    )}
                     <Text size="xs" c="dimmed" mt={2}>{formatDays(daysInStatus(d, phase))}</Text>
                   </Table.Td>
                 ))}
@@ -112,9 +116,9 @@ export default function DocumentsTable({ caseId, documents, people, statuses, on
                     : <Badge color="gray" variant="outline" size="xs">No</Badge>}
                 </Table.Td>
                 <Table.Td onClick={(e) => e.stopPropagation()}>
-                  <Button size="xs" variant="subtle" color="red" onClick={() => onDelete(d)}>
-                    Delete
-                  </Button>
+                  {!readOnly && (
+                    <Button size="xs" variant="subtle" color="red" onClick={() => onDelete(d)}>Delete</Button>
+                  )}
                 </Table.Td>
               </Table.Tr>
             );

@@ -10,12 +10,14 @@ import { useDisclosure } from '@mantine/hooks';
 import type { ClaimLine } from '../../api/claimlines';
 import { claimLinesQuery, peopleQuery } from '../../api/queries';
 import ErrorMessage from '../../components/ErrorMessage';
+import { useCaseReadOnly } from '../cases/useCaseReadOnly';
 import ClaimLinesTable from './ClaimLinesTable';
 import ClaimLineFormModal from './ClaimLineFormModal';
 import ClaimLineDeleteModal from './ClaimLineDeleteModal';
 
 export default function ClaimLinesPage() {
   const { caseId } = useParams<{ caseId: string }>();
+  const readOnly = useCaseReadOnly(caseId!);
   const linesQuery = useQuery(claimLinesQuery(caseId!));
   const peopleQ = useQuery(peopleQuery(caseId!));
 
@@ -42,10 +44,10 @@ export default function ClaimLinesPage() {
     <>
       <Group justify="space-between" mb="md">
         <Title order={2}>Claim Lines</Title>
-        <Button onClick={() => openForm(null)} disabled={people.length === 0}>Add Claim Line</Button>
+        {!readOnly && <Button onClick={() => openForm(null)} disabled={people.length === 0}>Add Claim Line</Button>}
       </Group>
 
-      {peopleQ.data && people.length === 0 && (
+      {!readOnly && peopleQ.data && people.length === 0 && (
         <Alert color="blue" mb="md">Add people to this case before creating claim lines.</Alert>
       )}
 
@@ -53,7 +55,7 @@ export default function ClaimLinesPage() {
       <ErrorMessage error={error} title="Could not load claim lines" />
 
       {!isLoading && !error && (
-        <ClaimLinesTable lines={linesQuery.data!.items} people={people} onEdit={openForm} onDelete={openDelete} />
+        <ClaimLinesTable lines={linesQuery.data!.items} people={people} onEdit={openForm} onDelete={readOnly ? undefined : openDelete} />
       )}
 
       <ClaimLineFormModal caseId={caseId!} record={editing} opened={formOpened} onClose={formHandlers.close} />

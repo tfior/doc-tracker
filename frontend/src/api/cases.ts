@@ -8,7 +8,10 @@ export interface Case {
   id: string;
   title: string;
   status: string;
+  notes: string | null;
   primary_root_person_id: string | null;
+  /** When the case was archived; null for a case that is not. */
+  archived_at: string | null;
   version: number;
   created_at: string;
   updated_at: string;
@@ -45,14 +48,29 @@ interface CasePage extends Items<CaseSummary> {
   per_page: number;
 }
 
+/** What the case list shows. An empty q or status matches every case. */
+export interface CaseFilter {
+  /** Archived cases instead of current ones. */
+  archived: boolean;
+  status: string;
+  q: string;
+}
+
+export interface CaseInput {
+  title: string;
+  status: string;
+  notes: string | null;
+}
+
 // The largest page the server allows.
 const PER_PAGE = 200;
 
-/** Fetches every case, one page after another. */
-export async function listCases(): Promise<Items<CaseSummary>> {
+/** Fetches every case that matches, one page after another. */
+export async function listCases({ archived, status, q }: CaseFilter): Promise<Items<CaseSummary>> {
+  const filter = { ...(archived && { archived: 'true' }), ...(status && { status }), ...(q && { q }) };
   const items: CaseSummary[] = [];
   for (let page = 1; ; page++) {
-    const res = await get<CasePage>('/cases', { page, per_page: PER_PAGE });
+    const res = await get<CasePage>('/cases', { ...filter, page, per_page: PER_PAGE });
     items.push(...res.items);
     if (res.items.length === 0 || items.length >= res.total) {
       return { items, total: res.total };
@@ -64,12 +82,20 @@ export function getCase(caseId: string): Promise<CaseDetail> {
   return get<CaseDetail>(`/cases/${caseId}`);
 }
 
-export function createCase(title: string): Promise<Case> {
-  return post<Case>('/cases', { title });
+export function createCase(input: Pick<CaseInput, 'title' | 'notes'>): Promise<Case> {
+  return post<Case>('/cases', input);
 }
 
-export function updateCase(caseId: string, version: number, input: { title?: string; status?: string }): Promise<Case> {
+export function updateCase(caseId: string, version: number, input: Partial<CaseInput>): Promise<Case> {
   return patch<Case>(`/cases/${caseId}`, { version, ...input });
+}
+
+export function archiveCase(caseId: string): Promise<Case> {
+  return post<Case>(`/cases/${caseId}/archive`);
+}
+
+export function unarchiveCase(caseId: string): Promise<Case> {
+  return post<Case>(`/cases/${caseId}/unarchive`);
 }
 
 export function deleteCase(caseId: string, version: number): Promise<void> {

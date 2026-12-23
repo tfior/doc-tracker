@@ -3,8 +3,9 @@
  * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
 
 import { useState } from 'react';
-import { Stack, Group, TextInput, Select, Button } from '@mantine/core';
+import { Stack, TextInput, Textarea, Select } from '@mantine/core';
 import ErrorMessage from '../../components/ErrorMessage';
+import FormButtons from '../../components/FormButtons';
 import type { CaseFormValues } from './caseFormValues';
 import { fieldErrors } from '../../lib/errors';
 import { CASE_STATUS_OPTIONS } from './options';
@@ -40,17 +41,26 @@ export default function CaseForm({ initial, isNew, saving, error, onSubmit, onCa
           label="Status"
           data={CASE_STATUS_OPTIONS}
           value={values.status}
-          onChange={(v) => setValues({ ...values, status: v ?? 'active' })}
+          onChange={(v) => setValues({ ...values, status: v ?? 'in_progress' })}
           error={errors.status}
         />
       )}
-      <ErrorMessage error={error} shownFields={['title', 'status']} onReload={onReload} />
-      <Group justify="flex-end">
-        <Button variant="default" onClick={onCancel} disabled={saving}>Cancel</Button>
-        <Button onClick={() => onSubmit(values)} loading={saving}>
-          {isNew ? 'Create' : 'Save'}
-        </Button>
-      </Group>
+      <Textarea
+        label="Notes"
+        value={values.notes}
+        onChange={(e) => setValues({ ...values, notes: e.currentTarget.value })}
+        error={errors.notes}
+        autosize
+        minRows={2}
+      />
+      <ErrorMessage error={error} shownFields={['title', 'status', 'notes']} onReload={onReload} />
+      <FormButtons
+        readOnly={false}
+        saving={saving}
+        submitLabel={isNew ? 'Create' : 'Save'}
+        onSubmit={() => onSubmit(values)}
+        onCancel={onCancel}
+      />
     </Stack>
   );
 }

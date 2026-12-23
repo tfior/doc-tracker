@@ -24,6 +24,8 @@ SET row_security = off;
 CREATE TYPE public.activity_action AS ENUM (
     'created',
     'updated',
+    'archived',
+    'unarchived',
     'deleted',
     'restored',
     'permanently_deleted'
@@ -62,8 +64,8 @@ CREATE TYPE public.attachment_type AS ENUM (
 --
 
 CREATE TYPE public.case_status AS ENUM (
-    'active',
-    'archived',
+    'in_progress',
+    'on_hold',
     'complete'
 );
 
@@ -168,12 +170,15 @@ SET default_table_access_method = heap;
 CREATE TABLE public.cases (
     id uuid DEFAULT gen_random_uuid() NOT NULL,
     title text NOT NULL,
-    status public.case_status DEFAULT 'active'::public.case_status NOT NULL,
+    status public.case_status DEFAULT 'in_progress'::public.case_status NOT NULL,
     primary_root_person_id uuid,
     created_at timestamp with time zone DEFAULT now() NOT NULL,
     updated_at timestamp with time zone DEFAULT now() NOT NULL,
     deleted_at timestamp with time zone,
-    version integer DEFAULT 1 NOT NULL
+    version integer DEFAULT 1 NOT NULL,
+    notes text,
+    archived_at timestamp with time zone,
+    CONSTRAINT cases_not_archived_and_trashed CHECK (((archived_at IS NULL) OR (deleted_at IS NULL)))
 );
 
 
@@ -184,36 +189,41 @@ CREATE TABLE public.cases (
 CREATE VIEW public.active_cases AS
  SELECT id
    FROM public.cases c
-  WHERE (deleted_at IS NULL);
+  WHERE ((deleted_at IS NULL) AND (archived_at IS NULL));
 
 
 --
--- Name: people; Type: TABLE; Schema: public; Owner: -
+-- Name: activity_logs; Type: TABLE; Schema: public; Owner: -
 --
 
-CREATE TABLE public.people (
+CREATE TABLE public.activity_logs (
     id uuid DEFAULT gen_random_uuid() NOT NULL,
     case_id uuid NOT NULL,
-    first_name text NOT NULL,
-    last_name text NOT NULL,
-    notes text,
-    created_at timestamp with time zone DEFAULT now() NOT NULL,
-    updated_at timestamp with time zone DEFAULT now() NOT NULL,
-    deleted_at timestamp with time zone,
-    version integer DEFAULT 1 NOT NULL
+    user_id uuid NOT NULL,
+    action public.activity_action NOT NULL,
+    entity_type public.activity_entity_type NOT NULL,
+    entity_id uuid NOT NULL,
+    entity_name text NOT NULL,
+    changes jsonb,
+    created_at timestamp with time zone DEFAULT now() NOT NULL
 );
 
 
 --
--- Name: active_people; Type: VIEW; Schema: public; Owner: -
+-- Name: case_deletion_records; Type: TABLE; Schema: public; Owner: -
 --
 
-CREATE VIEW public.active_people AS
- SELECT p.id,
-    p.case_id
-   FROM (public.people p
-     JOIN public.cases c ON ((c.id = p.case_id)))
-  WHERE ((p.deleted_at IS NULL) AND (c.deleted_at IS NULL));
+CREATE TABLE public.case_deletion_records (
+    id uuid DEFAULT gen_random_uuid() NOT NULL,
+    case_id uuid NOT NULL,
+    case_title text NOT NULL,
+    deleted_by uuid,
+    deleted_at timestamp with time zone DEFAULT now() NOT NULL,
+    people_count integer NOT NULL,
+    life_events_count integer NOT NULL,
+    documents_count integer NOT NULL,
+    files_count integer NOT NULL
+);
 
 
 --
@@ -234,76 +244,18 @@ CREATE TABLE public.claim_lines (
 
 
 --
--- Name: active_claim_lines; Type: VIEW; Schema: public; Owner: -
+-- Name: document_statuses; Type: TABLE; Schema: public; Owner: -
 --
 
-CREATE VIEW public.active_claim_lines AS
- SELECT cl.id,
-    cl.case_id,
-    cl.root_person_id
-   FROM (public.claim_lines cl
-     JOIN public.active_people p ON ((p.id = cl.root_person_id)))
-  WHERE (cl.deleted_at IS NULL);
-
-
---
--- Name: life_events; Type: TABLE; Schema: public; Owner: -
---
-
-CREATE TABLE public.life_events (
+CREATE TABLE public.document_statuses (
     id uuid DEFAULT gen_random_uuid() NOT NULL,
-    case_id uuid NOT NULL,
-    person_id uuid NOT NULL,
-    event_type public.life_event_type NOT NULL,
-    event_date text,
-    event_place text,
-    spouse_name text,
-    spouse_birth_date text,
-    spouse_birth_place text,
-    notes text,
+    label text NOT NULL,
+    is_system boolean DEFAULT false NOT NULL,
+    system_key text,
+    progress_bucket public.progress_bucket NOT NULL,
     created_at timestamp with time zone DEFAULT now() NOT NULL,
-    updated_at timestamp with time zone DEFAULT now() NOT NULL,
-    deleted_at timestamp with time zone,
-    version integer DEFAULT 1 NOT NULL,
-    event_date_qualifier public.date_qualifier,
-    event_date_end text,
-    spouse_birth_date_qualifier public.date_qualifier,
-    spouse_birth_date_end text,
-    spouse_person_id uuid,
-    divorce_date text,
-    divorce_date_qualifier public.date_qualifier,
-    divorce_date_end text,
-    divorce_place text,
-    CONSTRAINT divorce_date_form CHECK ((public.is_partial_date(divorce_date) AND public.is_partial_date(divorce_date_end))),
-    CONSTRAINT divorce_date_qualified CHECK (((divorce_date IS NULL) = (divorce_date_qualifier IS NULL))),
-    CONSTRAINT divorce_date_range CHECK (((divorce_date_end IS NOT NULL) = COALESCE((divorce_date_qualifier = 'between'::public.date_qualifier), false))),
-    CONSTRAINT event_date_form CHECK ((public.is_partial_date(event_date) AND public.is_partial_date(event_date_end))),
-    CONSTRAINT event_date_qualified CHECK (((event_date IS NULL) = (event_date_qualifier IS NULL))),
-    CONSTRAINT event_date_range CHECK (((event_date_end IS NOT NULL) = COALESCE((event_date_qualifier = 'between'::public.date_qualifier), false))),
-    CONSTRAINT linked_spouse_or_flat_fields CHECK (((spouse_person_id IS NULL) OR ((spouse_name IS NULL) AND (spouse_birth_date IS NULL) AND (spouse_birth_place IS NULL)))),
-    CONSTRAINT spouse_and_divorce_on_marriages CHECK (((event_type = 'marriage'::public.life_event_type) OR ((spouse_person_id IS NULL) AND (spouse_name IS NULL) AND (spouse_birth_date IS NULL) AND (spouse_birth_place IS NULL) AND (divorce_date IS NULL) AND (divorce_place IS NULL)))),
-    CONSTRAINT spouse_birth_date_form CHECK ((public.is_partial_date(spouse_birth_date) AND public.is_partial_date(spouse_birth_date_end))),
-    CONSTRAINT spouse_birth_date_qualified CHECK (((spouse_birth_date IS NULL) = (spouse_birth_date_qualifier IS NULL))),
-    CONSTRAINT spouse_birth_date_range CHECK (((spouse_birth_date_end IS NOT NULL) = COALESCE((spouse_birth_date_qualifier = 'between'::public.date_qualifier), false))),
-    CONSTRAINT spouse_is_another_person CHECK ((spouse_person_id <> person_id))
+    phase public.document_phase NOT NULL
 );
-
-
---
--- Name: active_life_events; Type: VIEW; Schema: public; Owner: -
---
-
-CREATE VIEW public.active_life_events AS
- SELECT le.id,
-    le.case_id,
-    le.person_id
-   FROM (public.life_events le
-     JOIN public.active_cases c ON ((c.id = le.case_id)))
-  WHERE ((le.deleted_at IS NULL) AND ((EXISTS ( SELECT 1
-           FROM public.active_people p
-          WHERE (p.id = le.person_id))) OR (EXISTS ( SELECT 1
-           FROM public.active_people p
-          WHERE (p.id = le.spouse_person_id)))));
 
 
 --
@@ -351,77 +303,6 @@ CREATE TABLE public.documents (
 
 
 --
--- Name: active_documents; Type: VIEW; Schema: public; Owner: -
---
-
-CREATE VIEW public.active_documents AS
- SELECT d.id,
-    d.case_id,
-    d.person_id,
-    d.life_event_id
-   FROM (public.documents d
-     JOIN public.active_cases c ON ((c.id = d.case_id)))
-  WHERE ((d.deleted_at IS NULL) AND
-        CASE
-            WHEN (d.life_event_id IS NULL) THEN (EXISTS ( SELECT 1
-               FROM public.active_people p
-              WHERE (p.id = d.person_id)))
-            ELSE (EXISTS ( SELECT 1
-               FROM public.active_life_events le
-              WHERE (le.id = d.life_event_id)))
-        END);
-
-
---
--- Name: activity_logs; Type: TABLE; Schema: public; Owner: -
---
-
-CREATE TABLE public.activity_logs (
-    id uuid DEFAULT gen_random_uuid() NOT NULL,
-    case_id uuid NOT NULL,
-    user_id uuid NOT NULL,
-    action public.activity_action NOT NULL,
-    entity_type public.activity_entity_type NOT NULL,
-    entity_id uuid NOT NULL,
-    entity_name text NOT NULL,
-    changes jsonb,
-    created_at timestamp with time zone DEFAULT now() NOT NULL
-);
-
-
---
--- Name: case_deletion_records; Type: TABLE; Schema: public; Owner: -
---
-
-CREATE TABLE public.case_deletion_records (
-    id uuid DEFAULT gen_random_uuid() NOT NULL,
-    case_id uuid NOT NULL,
-    case_title text NOT NULL,
-    deleted_by uuid,
-    deleted_at timestamp with time zone DEFAULT now() NOT NULL,
-    people_count integer NOT NULL,
-    life_events_count integer NOT NULL,
-    documents_count integer NOT NULL,
-    files_count integer NOT NULL
-);
-
-
---
--- Name: document_statuses; Type: TABLE; Schema: public; Owner: -
---
-
-CREATE TABLE public.document_statuses (
-    id uuid DEFAULT gen_random_uuid() NOT NULL,
-    label text NOT NULL,
-    is_system boolean DEFAULT false NOT NULL,
-    system_key text,
-    progress_bucket public.progress_bucket NOT NULL,
-    created_at timestamp with time zone DEFAULT now() NOT NULL,
-    phase public.document_phase NOT NULL
-);
-
-
---
 -- Name: file_attachments; Type: TABLE; Schema: public; Owner: -
 --
 
@@ -437,6 +318,66 @@ CREATE TABLE public.file_attachments (
     superseded_at timestamp with time zone,
     notes text,
     uploaded_at timestamp with time zone DEFAULT now() NOT NULL
+);
+
+
+--
+-- Name: life_events; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.life_events (
+    id uuid DEFAULT gen_random_uuid() NOT NULL,
+    case_id uuid NOT NULL,
+    person_id uuid NOT NULL,
+    event_type public.life_event_type NOT NULL,
+    event_date text,
+    event_place text,
+    spouse_name text,
+    spouse_birth_date text,
+    spouse_birth_place text,
+    notes text,
+    created_at timestamp with time zone DEFAULT now() NOT NULL,
+    updated_at timestamp with time zone DEFAULT now() NOT NULL,
+    deleted_at timestamp with time zone,
+    version integer DEFAULT 1 NOT NULL,
+    event_date_qualifier public.date_qualifier,
+    event_date_end text,
+    spouse_birth_date_qualifier public.date_qualifier,
+    spouse_birth_date_end text,
+    spouse_person_id uuid,
+    divorce_date text,
+    divorce_date_qualifier public.date_qualifier,
+    divorce_date_end text,
+    divorce_place text,
+    CONSTRAINT divorce_date_form CHECK ((public.is_partial_date(divorce_date) AND public.is_partial_date(divorce_date_end))),
+    CONSTRAINT divorce_date_qualified CHECK (((divorce_date IS NULL) = (divorce_date_qualifier IS NULL))),
+    CONSTRAINT divorce_date_range CHECK (((divorce_date_end IS NOT NULL) = COALESCE((divorce_date_qualifier = 'between'::public.date_qualifier), false))),
+    CONSTRAINT event_date_form CHECK ((public.is_partial_date(event_date) AND public.is_partial_date(event_date_end))),
+    CONSTRAINT event_date_qualified CHECK (((event_date IS NULL) = (event_date_qualifier IS NULL))),
+    CONSTRAINT event_date_range CHECK (((event_date_end IS NOT NULL) = COALESCE((event_date_qualifier = 'between'::public.date_qualifier), false))),
+    CONSTRAINT linked_spouse_or_flat_fields CHECK (((spouse_person_id IS NULL) OR ((spouse_name IS NULL) AND (spouse_birth_date IS NULL) AND (spouse_birth_place IS NULL)))),
+    CONSTRAINT spouse_and_divorce_on_marriages CHECK (((event_type = 'marriage'::public.life_event_type) OR ((spouse_person_id IS NULL) AND (spouse_name IS NULL) AND (spouse_birth_date IS NULL) AND (spouse_birth_place IS NULL) AND (divorce_date IS NULL) AND (divorce_place IS NULL)))),
+    CONSTRAINT spouse_birth_date_form CHECK ((public.is_partial_date(spouse_birth_date) AND public.is_partial_date(spouse_birth_date_end))),
+    CONSTRAINT spouse_birth_date_qualified CHECK (((spouse_birth_date IS NULL) = (spouse_birth_date_qualifier IS NULL))),
+    CONSTRAINT spouse_birth_date_range CHECK (((spouse_birth_date_end IS NOT NULL) = COALESCE((spouse_birth_date_qualifier = 'between'::public.date_qualifier), false))),
+    CONSTRAINT spouse_is_another_person CHECK ((spouse_person_id <> person_id))
+);
+
+
+--
+-- Name: people; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.people (
+    id uuid DEFAULT gen_random_uuid() NOT NULL,
+    case_id uuid NOT NULL,
+    first_name text NOT NULL,
+    last_name text NOT NULL,
+    notes text,
+    created_at timestamp with time zone DEFAULT now() NOT NULL,
+    updated_at timestamp with time zone DEFAULT now() NOT NULL,
+    deleted_at timestamp with time zone,
+    version integer DEFAULT 1 NOT NULL
 );
 
 
@@ -464,6 +405,80 @@ CREATE TABLE public.users (
     created_at timestamp with time zone DEFAULT now() NOT NULL,
     updated_at timestamp with time zone DEFAULT now() NOT NULL
 );
+
+
+--
+-- Name: visible_cases; Type: VIEW; Schema: public; Owner: -
+--
+
+CREATE VIEW public.visible_cases AS
+ SELECT id
+   FROM public.cases c
+  WHERE (deleted_at IS NULL);
+
+
+--
+-- Name: visible_people; Type: VIEW; Schema: public; Owner: -
+--
+
+CREATE VIEW public.visible_people AS
+ SELECT p.id,
+    p.case_id
+   FROM (public.people p
+     JOIN public.cases c ON ((c.id = p.case_id)))
+  WHERE ((p.deleted_at IS NULL) AND (c.deleted_at IS NULL));
+
+
+--
+-- Name: visible_claim_lines; Type: VIEW; Schema: public; Owner: -
+--
+
+CREATE VIEW public.visible_claim_lines AS
+ SELECT cl.id,
+    cl.case_id,
+    cl.root_person_id
+   FROM (public.claim_lines cl
+     JOIN public.visible_people p ON ((p.id = cl.root_person_id)))
+  WHERE (cl.deleted_at IS NULL);
+
+
+--
+-- Name: visible_life_events; Type: VIEW; Schema: public; Owner: -
+--
+
+CREATE VIEW public.visible_life_events AS
+ SELECT le.id,
+    le.case_id,
+    le.person_id
+   FROM (public.life_events le
+     JOIN public.visible_cases c ON ((c.id = le.case_id)))
+  WHERE ((le.deleted_at IS NULL) AND ((EXISTS ( SELECT 1
+           FROM public.visible_people p
+          WHERE (p.id = le.person_id))) OR (EXISTS ( SELECT 1
+           FROM public.visible_people p
+          WHERE (p.id = le.spouse_person_id)))));
+
+
+--
+-- Name: visible_documents; Type: VIEW; Schema: public; Owner: -
+--
+
+CREATE VIEW public.visible_documents AS
+ SELECT d.id,
+    d.case_id,
+    d.person_id,
+    d.life_event_id
+   FROM (public.documents d
+     JOIN public.visible_cases c ON ((c.id = d.case_id)))
+  WHERE ((d.deleted_at IS NULL) AND
+        CASE
+            WHEN (d.life_event_id IS NULL) THEN (EXISTS ( SELECT 1
+               FROM public.visible_people p
+              WHERE (p.id = d.person_id)))
+            ELSE (EXISTS ( SELECT 1
+               FROM public.visible_life_events le
+              WHERE (le.id = d.life_event_id)))
+        END);
 
 
 --

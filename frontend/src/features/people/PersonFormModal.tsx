@@ -11,6 +11,7 @@ import { documentsQuery, invalidateCase, lifeEventsQuery, peopleQuery } from '..
 import { changedFields } from '../../lib/changes';
 import LifeEventListSection from '../life-events/LifeEventListSection';
 import DocumentListSection from '../documents/DocumentListSection';
+import { useCaseReadOnly } from '../cases/useCaseReadOnly';
 import PersonForm from './PersonForm';
 import { personFormValues, personInput, type PersonFormValues } from './personFormValues';
 import { fullName } from './personName';
@@ -26,10 +27,11 @@ interface PersonFormModalProps {
 export default function PersonFormModal(props: PersonFormModalProps) {
   const { caseId, record, opened, onClose } = props;
   const people = useQuery(peopleQuery(caseId)).data?.items;
+  const readOnly = useCaseReadOnly(caseId);
   // A person's children are worked out from the people list, and are saved as
   // a full list, so the form waits for it rather than start with none.
   return (
-    <Modal opened={opened} onClose={onClose} title={record ? `Edit — ${fullName(record)}` : 'Add Person'} size="lg">
+    <Modal opened={opened} onClose={onClose} title={record ? `${readOnly ? '' : 'Edit — '}${fullName(record)}` : 'Add Person'} size="lg">
       {people ? <PersonFormBody {...props} people={people} /> : <Loader />}
     </Modal>
   );
@@ -39,6 +41,7 @@ export default function PersonFormModal(props: PersonFormModalProps) {
 // the record as it was when opened, and saves against that version.
 function PersonFormBody({ caseId, record, onClose, people }: PersonFormModalProps & { people: Person[] }) {
   const queryClient = useQueryClient();
+  const readOnly = useCaseReadOnly(caseId);
   const lifeEvents = useQuery(lifeEventsQuery(caseId)).data?.items ?? [];
   const documents = useQuery(documentsQuery(caseId)).data?.items ?? [];
 
@@ -105,6 +108,7 @@ function PersonFormBody({ caseId, record, onClose, people }: PersonFormModalProp
         key={person?.version ?? 'new'}
         initial={base.start}
         isNew={!person}
+        readOnly={readOnly}
         others={people.filter((p) => p.id !== person?.id)}
         saving={save.isPending}
         error={save.error}

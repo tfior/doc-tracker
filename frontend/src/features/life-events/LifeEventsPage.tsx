@@ -10,12 +10,14 @@ import { useDisclosure } from '@mantine/hooks';
 import type { LifeEvent } from '../../api/lifeevents';
 import { lifeEventsQuery, peopleQuery } from '../../api/queries';
 import ErrorMessage from '../../components/ErrorMessage';
+import { useCaseReadOnly } from '../cases/useCaseReadOnly';
 import LifeEventsTable from './LifeEventsTable';
 import LifeEventFormModal from './LifeEventFormModal';
 import LifeEventDeleteModal from './LifeEventDeleteModal';
 
 export default function LifeEventsPage() {
   const { caseId } = useParams<{ caseId: string }>();
+  const readOnly = useCaseReadOnly(caseId!);
   const peopleQ = useQuery(peopleQuery(caseId!));
   const eventsQuery = useQuery(lifeEventsQuery(caseId!));
 
@@ -42,10 +44,10 @@ export default function LifeEventsPage() {
     <>
       <Group justify="space-between" mb="md">
         <Title order={2}>Life Events</Title>
-        <Button onClick={() => openForm(null)} disabled={people.length === 0}>Add Life Event</Button>
+        {!readOnly && <Button onClick={() => openForm(null)} disabled={people.length === 0}>Add Life Event</Button>}
       </Group>
 
-      {peopleQ.data && people.length === 0 && (
+      {!readOnly && peopleQ.data && people.length === 0 && (
         <Alert color="blue" mb="md">Add people to this case before creating life events.</Alert>
       )}
 
@@ -53,7 +55,7 @@ export default function LifeEventsPage() {
       <ErrorMessage error={error} title="Could not load life events" />
 
       {!isLoading && !error && (
-        <LifeEventsTable lifeEvents={eventsQuery.data!.items} people={people} onEdit={openForm} onDelete={openDelete} />
+        <LifeEventsTable lifeEvents={eventsQuery.data!.items} people={people} onEdit={openForm} onDelete={readOnly ? undefined : openDelete} />
       )}
 
       <LifeEventFormModal caseId={caseId!} record={editing} opened={formOpened} onClose={formHandlers.close} />

@@ -8,6 +8,7 @@ import { Modal } from '@mantine/core';
 import { createClaimLine, updateClaimLine, type ClaimLine } from '../../api/claimlines';
 import { claimLinesQuery, invalidateCase, peopleQuery } from '../../api/queries';
 import { changedFields } from '../../lib/changes';
+import { useCaseReadOnly } from '../cases/useCaseReadOnly';
 import ClaimLineForm from './ClaimLineForm';
 import { claimLineFormValues, type ClaimLineFormValues } from './claimLineFormValues';
 
@@ -20,9 +21,10 @@ interface ClaimLineFormModalProps {
 }
 
 export default function ClaimLineFormModal(props: ClaimLineFormModalProps) {
-  const { record, opened, onClose } = props;
+  const { caseId, record, opened, onClose } = props;
+  const readOnly = useCaseReadOnly(caseId);
   return (
-    <Modal opened={opened} onClose={onClose} title={record ? 'Edit Claim Line' : 'Add Claim Line'}>
+    <Modal opened={opened} onClose={onClose} title={record ? (readOnly ? 'Claim Line' : 'Edit Claim Line') : 'Add Claim Line'}>
       <ClaimLineFormBody {...props} />
     </Modal>
   );
@@ -32,6 +34,7 @@ export default function ClaimLineFormModal(props: ClaimLineFormModalProps) {
 // the record as it was when opened, and saves against that version.
 function ClaimLineFormBody({ caseId, record, onClose }: ClaimLineFormModalProps) {
   const queryClient = useQueryClient();
+  const readOnly = useCaseReadOnly(caseId);
   const people = useQuery(peopleQuery(caseId)).data?.items ?? [];
   const [base, setBase] = useState(record);
 
@@ -63,6 +66,7 @@ function ClaimLineFormBody({ caseId, record, onClose }: ClaimLineFormModalProps)
       key={base?.version ?? 'new'}
       initial={claimLineFormValues(base)}
       isNew={!base}
+      readOnly={readOnly}
       people={people}
       saving={save.isPending}
       error={save.error}

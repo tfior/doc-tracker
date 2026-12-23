@@ -10,6 +10,7 @@ import { documentsQuery, invalidateCase, lifeEventsQuery, peopleQuery } from '..
 import { changedFields } from '../../lib/changes';
 import { eventPeople } from '../people/personName';
 import DocumentListSection from '../documents/DocumentListSection';
+import { useCaseReadOnly } from '../cases/useCaseReadOnly';
 import LifeEventForm from './LifeEventForm';
 import { lifeEventFormValues, lifeEventInput, type LifeEventFormValues } from './lifeEventFormValues';
 import { eventTypeLabel } from './options';
@@ -44,6 +45,7 @@ export default function LifeEventFormModal(props: LifeEventFormModalProps) {
 // the record as it was when opened, and saves against that version.
 function LifeEventFormBody({ caseId, record, onClose, lockedPersonId, onSaved }: LifeEventFormModalProps) {
   const queryClient = useQueryClient();
+  const readOnly = useCaseReadOnly(caseId);
   const people = useQuery(peopleQuery(caseId)).data?.items ?? [];
   const documents = useQuery(documentsQuery(caseId)).data?.items ?? [];
   const [base, setBase] = useState(record);
@@ -76,6 +78,7 @@ function LifeEventFormBody({ caseId, record, onClose, lockedPersonId, onSaved }:
         key={base?.version ?? 'new'}
         initial={lifeEventFormValues(base, lockedPersonId)}
         isNew={!base}
+        readOnly={readOnly}
         people={people}
         hidePerson={!!lockedPersonId}
         saving={save.isPending}

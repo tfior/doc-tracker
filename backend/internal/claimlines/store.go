@@ -27,12 +27,12 @@ type Store interface {
 	IDsRootedAt(ctx context.Context, caseID, personID string) ([]string, error)
 	Get(ctx context.Context, caseID, id string) (*ClaimLine, error)
 	LogName(ctx context.Context, caseID, id string) (string, error)
-	LockActive(ctx context.Context, caseID, id string) error
+	LockVisible(ctx context.Context, caseID, id string) error
 	ListClaimLines(ctx context.Context, caseID string) ([]ClaimLine, error)
 	CreateClaimLine(ctx context.Context, caseID, rootPersonID, status string, notes platform.NullString) (*ClaimLine, error)
 	UpdateClaimLine(ctx context.Context, caseID, lineID string, status *string, notes platform.NullString) (*ClaimLine, error)
 	DeleteClaimLine(ctx context.Context, caseID, lineID string) error
-	RequireActive(ctx context.Context, caseID, lineID string) error
+	RequireVisible(ctx context.Context, caseID, lineID string) error
 	TrashedRootPersonID(ctx context.Context, caseID, lineID string) (string, error)
 	Restore(ctx context.Context, caseID, id string) error
 	PermanentDelete(ctx context.Context, caseID, id string) error
@@ -50,7 +50,7 @@ func (s *store) ListClaimLines(ctx context.Context, caseID string) ([]ClaimLine,
 	rows, err := platform.Conn(ctx, s.db).QueryContext(ctx, `
 		SELECT id::text, case_id::text, root_person_id::text, status::text, notes, version, created_at, updated_at
 		FROM claim_lines
-		WHERE id IN (SELECT id FROM active_claim_lines WHERE case_id = $1)
+		WHERE id IN (SELECT id FROM visible_claim_lines WHERE case_id = $1)
 		ORDER BY created_at ASC, id ASC`,
 		caseID)
 	if err != nil {
@@ -189,13 +189,13 @@ func (s *store) PermanentDelete(ctx context.Context, caseID, id string) error {
 	return platform.RequireOneRow(result, ErrNotFound)
 }
 
-// RequireActive returns ErrNotFound unless the claim line is active: not in
-// the trash and its root ancestor active. It locks the line, its root ancestor
+// RequireVisible returns ErrNotFound unless the claim line is visible: not in
+// the trash and its root ancestor visible. It locks the line, its root ancestor
 // and its case until the transaction ends.
-func (s *store) RequireActive(ctx context.Context, caseID, lineID string) error {
+func (s *store) RequireVisible(ctx context.Context, caseID, lineID string) error {
 	var id string
 	err := platform.Conn(ctx, s.db).QueryRowContext(ctx,
-		`SELECT id::text FROM active_claim_lines WHERE id = $1 AND case_id = $2 FOR SHARE`,
+		`SELECT id::text FROM visible_claim_lines WHERE id = $1 AND case_id = $2 FOR SHARE`,
 		lineID, caseID,
 	).Scan(&id)
 	if errors.Is(err, sql.ErrNoRows) {
@@ -224,18 +224,18 @@ func (s *store) TrashedRootPersonID(ctx context.Context, caseID, lineID string) 
 	return personID, nil
 }
 
-// LockActive takes an exclusive lock on a row about to be changed, then checks
-// that it is active. Taking the exclusive lock first means simultaneous writes
+// LockVisible takes an exclusive lock on a row about to be changed, then checks
+// that it is visible. Taking the exclusive lock first means simultaneous writes
 // to the same row wait for each other instead of deadlocking.
-func (s *store) LockActive(ctx context.Context, caseID, id string) error {
+func (s *store) LockVisible(ctx context.Context, caseID, id string) error {
 	if _, err := platform.Conn(ctx, s.db).ExecContext(ctx,
 		`SELECT id FROM claim_lines WHERE id = $1 FOR NO KEY UPDATE`, id); err != nil {
 		return fmt.Errorf("lock claim_lines: %w", err)
 	}
-	return s.RequireActive(ctx, caseID, id)
+	return s.RequireVisible(ctx, caseID, id)
 }
 
-// Get returns an active record, for the "before" side of an update's log entry.
+// Get returns a visible record, for the "before" side of an update's log entry.
 func (s *store) Get(ctx context.Context, caseID, id string) (*ClaimLine, error) {
 	return s.getClaimLine(ctx, caseID, id)
 }

@@ -27,6 +27,7 @@ type LifeEventChecker interface {
 
 // CaseChecker is what this module needs from the cases module.
 type CaseChecker interface {
+	RequireVisible(ctx context.Context, caseID string) error
 	RequireActive(ctx context.Context, caseID string) error
 }
 
@@ -77,7 +78,7 @@ func checkFor(input UpdateDocumentInput, before *Document) checkChange {
 }
 
 func (s *Service) ListDocuments(ctx context.Context, caseID string) ([]Document, error) {
-	if err := s.cases.RequireActive(ctx, caseID); err != nil {
+	if err := s.cases.RequireVisible(ctx, caseID); err != nil {
 		return nil, platform.MapNotFound(err, ErrNotFound)
 	}
 	docs, err := s.store.ListDocuments(ctx, caseID)
@@ -91,7 +92,7 @@ func (s *Service) ListDocuments(ctx context.Context, caseID string) ([]Document,
 	return docs, nil
 }
 
-// Progress counts each case's active Documents in the packet by readiness
+// Progress counts each case's visible Documents in the packet by readiness
 // status (domain rule 38). Every case asked about is in the result.
 func (s *Service) Progress(ctx context.Context, caseIDs []string) (map[string]Progress, error) {
 	states, err := s.store.PacketStates(ctx, caseIDs)
@@ -115,9 +116,9 @@ func (s *Service) ListDocumentStatuses(ctx context.Context, phase string) ([]Doc
 	return s.store.ListDocumentStatuses(ctx, phase)
 }
 
-// requireParents checks that the document's parent is active, and that the
+// requireParents checks that the document's parent is visible, and that the
 // life event, if one is given, belongs to the person. A document under a life
-// event depends on the event, which for a shared marriage stays active while
+// event depends on the event, which for a shared marriage stays visible while
 // either spouse is; one without an event depends on its person.
 func (s *Service) requireParents(ctx context.Context, caseID, personID string, lifeEventID platform.NullString) error {
 	if !lifeEventID.Set || !lifeEventID.Valid {
@@ -133,9 +134,18 @@ func (s *Service) requireParents(ctx context.Context, caseID, personID string, l
 	return nil
 }
 
+// requireCase checks that the case can be changed. Every write starts with it,
+// before locking anything else (see cases.Service.RequireActive).
+func (s *Service) requireCase(ctx context.Context, caseID string) error {
+	return platform.MapNotFound(s.cases.RequireActive(ctx, caseID), ErrNotFound)
+}
+
 func (s *Service) CreateDocument(ctx context.Context, caseID, personID, docType, title string, input UpdateDocumentInput) (*Document, error) {
 	var d *Document
 	err := platform.WithTx(ctx, s.db, func(ctx context.Context) error {
+		if err := s.requireCase(ctx, caseID); err != nil {
+			return err
+		}
 		if err := s.requireParents(ctx, caseID, personID, input.LifeEventID); err != nil {
 			return err
 		}
@@ -165,7 +175,10 @@ func (s *Service) CreateDocument(ctx context.Context, caseID, personID, docType,
 func (s *Service) UpdateDocument(ctx context.Context, caseID, docID string, input UpdateDocumentInput) (*Document, error) {
 	var d *Document
 	err := platform.WithTx(ctx, s.db, func(ctx context.Context) error {
-		currentPerson, err := s.store.LockActive(ctx, caseID, docID)
+		if err := s.requireCase(ctx, caseID); err != nil {
+			return err
+		}
+		currentPerson, err := s.store.LockVisible(ctx, caseID, docID)
 		if err != nil {
 			return err
 		}
@@ -240,7 +253,10 @@ func (s *Service) checkStatuses(ctx context.Context, input UpdateDocumentInput) 
 
 func (s *Service) DeleteDocument(ctx context.Context, caseID, docID string, version int) error {
 	return platform.WithTx(ctx, s.db, func(ctx context.Context) error {
-		if _, err := s.store.LockActive(ctx, caseID, docID); err != nil {
+		if err := s.requireCase(ctx, caseID); err != nil {
+			return err
+		}
+		if _, err := s.store.LockVisible(ctx, caseID, docID); err != nil {
 			return err
 		}
 		before, err := s.store.Get(ctx, caseID, docID)

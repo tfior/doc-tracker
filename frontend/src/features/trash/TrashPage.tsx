@@ -17,6 +17,7 @@ import { docTypeLabel } from '../documents/options';
 import { claimStatusLabel } from '../claim-lines/options';
 import { personImpactText } from '../people/deletionImpactText';
 import { lifeEventImpactText } from '../life-events/deletionImpactText';
+import { useCaseReadOnly } from '../cases/useCaseReadOnly';
 import TrashRow from './TrashRow';
 import PermanentDeleteModal, { type PermanentDeleteTarget } from './PermanentDeleteModal';
 import { formatQualifiedDate } from '../../lib/dates';
@@ -39,6 +40,7 @@ interface Restore {
 export default function TrashPage() {
   const { caseId } = useParams<{ caseId: string }>();
   const queryClient = useQueryClient();
+  const readOnly = useCaseReadOnly(caseId!);
   const trashQuery = useQuery(caseTrashQuery(caseId!));
 
   const [deleteOpened, deleteHandlers] = useDisclosure(false);
@@ -113,6 +115,7 @@ export default function TrashPage() {
                 label={item.label}
                 meta={item.meta}
                 deletedAt={item.deletedAt}
+                readOnly={readOnly}
                 restoring={restore.isPending && restore.variables?.id === item.id}
                 onRestore={() => restore.mutate({ type: item.type, id: item.id, label: item.label })}
                 onDelete={() => openPermanentDelete(item)}

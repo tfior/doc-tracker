@@ -9,7 +9,7 @@ import { createCase, updateCase, type Case } from '../../api/cases';
 import { caseQuery } from '../../api/queries';
 import { changedFields } from '../../lib/changes';
 import CaseForm from './CaseForm';
-import { caseFormValues, type CaseFormValues } from './caseFormValues';
+import { caseFormValues, caseInput, type CaseFormValues } from './caseFormValues';
 
 interface CaseFormModalProps {
   /** The case to edit, or null to create one. */
@@ -35,8 +35,9 @@ function CaseFormBody({ record, onClose, onCreated }: Omit<CaseFormModalProps, '
 
   const save = useMutation({
     mutationFn: async (values: CaseFormValues) => {
-      if (!base) return createCase(values.title);
-      const input = changedFields(caseFormValues(base), values);
+      const { title, status, notes } = caseInput(values);
+      if (!base) return createCase({ title, notes });
+      const input = changedFields(caseInput(caseFormValues(base)), { title, status, notes });
       if (Object.keys(input).length === 0) return base;
       return updateCase(base.id, base.version, input);
     },

@@ -7,6 +7,7 @@ import { AppShell, NavLink, Title, Group, Anchor, Button, Loader, Center } from 
 import { AuthProvider } from './features/auth/AuthProvider';
 import { useAuth } from './features/auth/authContext';
 import LoginPage from './features/auth/LoginPage';
+import ArchivedBanner from './features/cases/ArchivedBanner';
 import CaseListPage from './features/cases/CaseListPage';
 import CaseOverviewPage from './features/cases/CaseOverviewPage';
 import PeoplePage from './features/people/PeoplePage';
@@ -21,14 +22,17 @@ import NotFoundPage from './components/NotFoundPage';
 function CaseNav() {
   const { caseId } = useParams<{ caseId: string }>();
   return (
-    <Group gap="xs" mb="md">
-      <Anchor component={Link} to={`/cases/${caseId}`} size="sm">Overview</Anchor>
-      <Anchor component={Link} to={`/cases/${caseId}/people`} size="sm">People</Anchor>
-      <Anchor component={Link} to={`/cases/${caseId}/life-events`} size="sm">Life Events</Anchor>
-      <Anchor component={Link} to={`/cases/${caseId}/documents`} size="sm">Documents</Anchor>
-      <Anchor component={Link} to={`/cases/${caseId}/claim-lines`} size="sm">Claim Lines</Anchor>
-      <Anchor component={Link} to={`/cases/${caseId}/trash`} size="sm">Trash</Anchor>
-    </Group>
+    <>
+      <Group gap="xs" mb="md">
+        <Anchor component={Link} to={`/cases/${caseId}`} size="sm">Overview</Anchor>
+        <Anchor component={Link} to={`/cases/${caseId}/people`} size="sm">People</Anchor>
+        <Anchor component={Link} to={`/cases/${caseId}/life-events`} size="sm">Life Events</Anchor>
+        <Anchor component={Link} to={`/cases/${caseId}/documents`} size="sm">Documents</Anchor>
+        <Anchor component={Link} to={`/cases/${caseId}/claim-lines`} size="sm">Claim Lines</Anchor>
+        <Anchor component={Link} to={`/cases/${caseId}/trash`} size="sm">Trash</Anchor>
+      </Group>
+      <ArchivedBanner caseId={caseId!} />
+    </>
   );
 }
 

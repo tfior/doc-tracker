@@ -27,13 +27,13 @@ type Store interface {
 	IDsForPerson(ctx context.Context, caseID, personID string) ([]string, error)
 	Get(ctx context.Context, caseID, id string) (*Document, error)
 	LogName(ctx context.Context, caseID, id string) (string, error)
-	LockActive(ctx context.Context, caseID, id string) (personID string, err error)
+	LockVisible(ctx context.Context, caseID, id string) (personID string, err error)
 	ListDocuments(ctx context.Context, caseID string) ([]Document, error)
 	ListDocumentStatuses(ctx context.Context, phase string) ([]DocumentStatus, error)
 	CreateDocument(ctx context.Context, caseID, personID, docType, title string, input UpdateDocumentInput, checkedBy string) (*Document, error)
 	UpdateDocument(ctx context.Context, caseID, docID string, input UpdateDocumentInput, check checkChange, userID string) (*Document, error)
 	DeleteDocument(ctx context.Context, caseID, docID string) error
-	RequireActive(ctx context.Context, caseID, docID string) (personID string, err error)
+	RequireVisible(ctx context.Context, caseID, docID string) (personID string, err error)
 	TrashedParents(ctx context.Context, caseID, docID string) (personID string, lifeEventID *string, err error)
 	MoveEventDocuments(ctx context.Context, caseID, eventID, personID string) ([]MovedDocument, error)
 	LockEventDocuments(ctx context.Context, caseID, eventID string) error
@@ -75,7 +75,7 @@ const selectDocuments = `
 
 func (s *store) ListDocuments(ctx context.Context, caseID string) ([]Document, error) {
 	rows, err := platform.Conn(ctx, s.db).QueryContext(ctx, selectDocuments+`
-		WHERE d.id IN (SELECT id FROM active_documents WHERE case_id = $1)
+		WHERE d.id IN (SELECT id FROM visible_documents WHERE case_id = $1)
 		ORDER BY d.created_at ASC, d.id ASC`,
 		caseID)
 	if err != nil {
@@ -415,16 +415,16 @@ func (s *store) PermanentDelete(ctx context.Context, caseID, id string) error {
 	return platform.RequireOneRow(result, ErrNotFound)
 }
 
-// RequireActive returns the document's person, or ErrNotFound unless the
-// document is active: not in the trash, in an active case, and beneath an
-// active life event, or an active person when it has none. It locks the
+// RequireVisible returns the document's person, or ErrNotFound unless the
+// document is visible: not in the trash, in a visible case, and beneath a
+// visible life event, or a visible person when it has none. It locks the
 // document, its person, its life event and its case until the transaction ends.
-func (s *store) RequireActive(ctx context.Context, caseID, docID string) (string, error) {
+func (s *store) RequireVisible(ctx context.Context, caseID, docID string) (string, error) {
 	conn := platform.Conn(ctx, s.db)
 	var personID string
 	var lifeEventID sql.NullString
 	err := conn.QueryRowContext(ctx,
-		`SELECT person_id::text, life_event_id::text FROM active_documents
+		`SELECT person_id::text, life_event_id::text FROM visible_documents
 		 WHERE id = $1 AND case_id = $2 FOR SHARE`,
 		docID, caseID,
 	).Scan(&personID, &lifeEventID)
@@ -508,15 +508,15 @@ func (s *store) MoveEventDocuments(ctx context.Context, caseID, eventID, personI
 	return moved, rows.Err()
 }
 
-// LockActive takes an exclusive lock on a row about to be changed, then checks
-// that it is active. Taking the exclusive lock first means simultaneous writes
+// LockVisible takes an exclusive lock on a row about to be changed, then checks
+// that it is visible. Taking the exclusive lock first means simultaneous writes
 // to the same row wait for each other instead of deadlocking.
-func (s *store) LockActive(ctx context.Context, caseID, id string) (string, error) {
+func (s *store) LockVisible(ctx context.Context, caseID, id string) (string, error) {
 	if _, err := platform.Conn(ctx, s.db).ExecContext(ctx,
 		`SELECT id FROM documents WHERE id = $1 FOR NO KEY UPDATE`, id); err != nil {
 		return "", fmt.Errorf("lock documents: %w", err)
 	}
-	return s.RequireActive(ctx, caseID, id)
+	return s.RequireVisible(ctx, caseID, id)
 }
 
 // LockEventDocuments takes an exclusive lock on every document under a life
@@ -532,7 +532,7 @@ func (s *store) LockEventDocuments(ctx context.Context, caseID, eventID string) 
 	return nil
 }
 
-// Get returns an active record, for the "before" side of an update's log entry.
+// Get returns a visible record, for the "before" side of an update's log entry.
 func (s *store) Get(ctx context.Context, caseID, id string) (*Document, error) {
 	return s.getDocument(ctx, caseID, id)
 }
@@ -608,7 +608,7 @@ func (s *store) StatusPhase(ctx context.Context, statusID string) (string, error
 }
 
 // PacketStates reads, for each case asked about, what readiness needs to know
-// about each of its active Documents.
+// about each of its visible Documents.
 func (s *store) PacketStates(ctx context.Context, caseIDs []string) (map[string][]packetState, error) {
 	out := map[string][]packetState{}
 	if len(caseIDs) == 0 {
@@ -618,7 +618,7 @@ func (s *store) PacketStates(ctx context.Context, caseIDs []string) (map[string]
 		SELECT d.case_id::text, oc.system_key, d.for_submission, d.details_checked,
 			oc.progress_bucket::text, am.progress_bucket::text, ap.progress_bucket::text, tr.progress_bucket::text
 		FROM documents d
-		JOIN active_documents a ON a.id = d.id
+		JOIN visible_documents a ON a.id = d.id
 		JOIN document_statuses oc ON oc.id = d.official_copy_status_id
 		JOIN document_statuses am ON am.id = d.amendment_status_id
 		JOIN document_statuses ap ON ap.id = d.apostille_status_id

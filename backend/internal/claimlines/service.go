@@ -20,6 +20,7 @@ type PersonChecker interface {
 
 // CaseChecker is what this module needs from the cases module.
 type CaseChecker interface {
+	RequireVisible(ctx context.Context, caseID string) error
 	RequireActive(ctx context.Context, caseID string) error
 }
 
@@ -37,15 +38,24 @@ func NewService(store Store, db *sql.DB, log *activitylog.Service, cases CaseChe
 }
 
 func (s *Service) ListClaimLines(ctx context.Context, caseID string) ([]ClaimLine, error) {
-	if err := s.cases.RequireActive(ctx, caseID); err != nil {
+	if err := s.cases.RequireVisible(ctx, caseID); err != nil {
 		return nil, platform.MapNotFound(err, ErrNotFound)
 	}
 	return s.store.ListClaimLines(ctx, caseID)
 }
 
+// requireCase checks that the case can be changed. Every write starts with it,
+// before locking anything else (see cases.Service.RequireActive).
+func (s *Service) requireCase(ctx context.Context, caseID string) error {
+	return platform.MapNotFound(s.cases.RequireActive(ctx, caseID), ErrNotFound)
+}
+
 func (s *Service) CreateClaimLine(ctx context.Context, caseID, rootPersonID, status string, notes platform.NullString) (*ClaimLine, error) {
 	var cl *ClaimLine
 	err := platform.WithTx(ctx, s.db, func(ctx context.Context) error {
+		if err := s.requireCase(ctx, caseID); err != nil {
+			return err
+		}
 		if err := s.people.RequireActive(ctx, caseID, rootPersonID); err != nil {
 			return platform.MapNotFound(err, ErrNotFound)
 		}
@@ -61,7 +71,10 @@ func (s *Service) CreateClaimLine(ctx context.Context, caseID, rootPersonID, sta
 func (s *Service) UpdateClaimLine(ctx context.Context, caseID, lineID string, version int, status *string, notes platform.NullString) (*ClaimLine, error) {
 	var cl *ClaimLine
 	err := platform.WithTx(ctx, s.db, func(ctx context.Context) error {
-		if err := s.store.LockActive(ctx, caseID, lineID); err != nil {
+		if err := s.requireCase(ctx, caseID); err != nil {
+			return err
+		}
+		if err := s.store.LockVisible(ctx, caseID, lineID); err != nil {
 			return err
 		}
 		before, err := s.store.Get(ctx, caseID, lineID)
@@ -81,7 +94,10 @@ func (s *Service) UpdateClaimLine(ctx context.Context, caseID, lineID string, ve
 
 func (s *Service) DeleteClaimLine(ctx context.Context, caseID, lineID string, version int) error {
 	return platform.WithTx(ctx, s.db, func(ctx context.Context) error {
-		if err := s.store.LockActive(ctx, caseID, lineID); err != nil {
+		if err := s.requireCase(ctx, caseID); err != nil {
+			return err
+		}
+		if err := s.store.LockVisible(ctx, caseID, lineID); err != nil {
 			return err
 		}
 		before, err := s.store.Get(ctx, caseID, lineID)

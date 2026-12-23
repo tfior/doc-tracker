@@ -10,12 +10,14 @@ import { useDisclosure } from '@mantine/hooks';
 import type { Document } from '../../api/documents';
 import { documentsQuery, documentStatusesQuery, peopleQuery } from '../../api/queries';
 import ErrorMessage from '../../components/ErrorMessage';
+import { useCaseReadOnly } from '../cases/useCaseReadOnly';
 import DocumentsTable from './DocumentsTable';
 import DocumentFormModal from './DocumentFormModal';
 import DocumentDeleteModal from './DocumentDeleteModal';
 
 export default function DocumentsPage() {
   const { caseId } = useParams<{ caseId: string }>();
+  const readOnly = useCaseReadOnly(caseId!);
   const docsQuery = useQuery(documentsQuery(caseId!));
   const peopleQ = useQuery(peopleQuery(caseId!));
   const statusesQuery = useQuery(documentStatusesQuery());
@@ -43,10 +45,10 @@ export default function DocumentsPage() {
     <>
       <Group justify="space-between" mb="md">
         <Title order={2}>Documents</Title>
-        <Button onClick={() => openForm(null)} disabled={people.length === 0}>Add Document</Button>
+        {!readOnly && <Button onClick={() => openForm(null)} disabled={people.length === 0}>Add Document</Button>}
       </Group>
 
-      {peopleQ.data && people.length === 0 && (
+      {!readOnly && peopleQ.data && people.length === 0 && (
         <Alert color="blue" mb="md">Add people to this case before adding documents.</Alert>
       )}
 
@@ -59,6 +61,7 @@ export default function DocumentsPage() {
           documents={docsQuery.data!.items}
           people={people}
           statuses={statusesQuery.data!}
+          readOnly={readOnly}
           onEdit={openForm}
           onDelete={openDelete}
         />

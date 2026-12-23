@@ -43,12 +43,12 @@ Resources are nested under their owning case.
 - A ClaimLine's members are part of it, returned with it, not a separate route. A ClaimLine is created with an applicant and a root ancestor. When more than one path exists between them, the request must also give `path`, the person IDs in order; without it, the request is refused with the available paths listed
 - An Application's applicants are part of the Application, read and written with it, not a separate route
 - The Application Files export is a sub-resource of its Application. The All Files export is a sub-resource of the case. Neither is top-level
-- `GET /api/v1/cases` accepts `?status=` (`active`, `on_hold`, `complete`), `?archived=true` to list archived cases instead of current ones, and `?q=` to search by title
+- `GET /api/v1/cases` accepts `?status=` (`in_progress`, `on_hold`, `complete`), `?archived=true` to list archived cases instead of current ones, and `?q=` to search by title
 - `DocumentStatus` entries are workspace-global and not nested under a case
 - `GET /api/v1/document-statuses` accepts an optional `?phase=` query parameter to filter by phase (`official_copy`, `amendment`, `apostille`, `translation`, `any`). Omitting it returns all statuses.
 - `GET /api/v1/cases/:caseId/trash` lists the trashed entities within a case. `GET /api/v1/trash` lists trashed cases.
 - `GET /api/v1/cases/:caseId/people/:personId/recorded-details` returns everything recorded about a Person, one row per Document
-- `GET /api/v1/cases/:caseId/people/:personId/deletion-impact` and `GET /api/v1/cases/:caseId/life-events/:lifeEventId/deletion-impact` report what deleting the record would take with it, for the confirmation dialog. For an active record, the counts are what moves to the trash with it, leaving out records already there; for a record in the trash, they are everything a permanent delete would remove
+- `GET /api/v1/cases/:caseId/people/:personId/deletion-impact` and `GET /api/v1/cases/:caseId/life-events/:lifeEventId/deletion-impact` report what deleting the record would take with it, for the confirmation dialog. For a record not in the trash, the counts are what moves to the trash with it, leaving out records already there; for a record in the trash, they are everything a permanent delete would remove
 
 ### Actions
 
@@ -61,6 +61,8 @@ An operation that is not a plain create, read, update, or delete is a sub-path o
 | Archive or unarchive a case | `POST /api/v1/cases/:caseId/archive`, `POST /api/v1/cases/:caseId/unarchive` |
 | Promote a flat-field spouse to a Person (deferred) | `POST /api/v1/cases/:caseId/life-events/:lifeEventId/promote-spouse` |
 | Make an earlier submission file current | `POST /api/v1/cases/:caseId/documents/:documentId/files/:fileId/restore` |
+
+Archive and unarchive take no body and return the Case. Archiving an archived Case, or unarchiving one that is not archived, is refused with `409 conflict`. So is any write to an archived Case or anything in it.
 
 ## HTTP Methods
 
@@ -97,7 +99,7 @@ This prevents one user's save from silently overwriting another's.
 {
   "id": "550e8400-e29b-41d4-a716-446655440000",
   "title": "Rossi Family Case",
-  "status": "active",
+  "status": "in_progress",
   "version": 3,
   "created_at": "2026-04-11T10:00:00Z",
   "updated_at": "2026-04-11T10:00:00Z"

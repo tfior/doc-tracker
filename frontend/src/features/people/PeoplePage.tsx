@@ -10,12 +10,14 @@ import { useDisclosure } from '@mantine/hooks';
 import type { Person } from '../../api/people';
 import { peopleQuery } from '../../api/queries';
 import ErrorMessage from '../../components/ErrorMessage';
+import { useCaseReadOnly } from '../cases/useCaseReadOnly';
 import PeopleTable from './PeopleTable';
 import PersonFormModal from './PersonFormModal';
 import PersonDeleteModal from './PersonDeleteModal';
 
 export default function PeoplePage() {
   const { caseId } = useParams<{ caseId: string }>();
+  const readOnly = useCaseReadOnly(caseId!);
   const { data, isLoading, error } = useQuery(peopleQuery(caseId!));
 
   const [formOpened, formHandlers] = useDisclosure(false);
@@ -37,12 +39,12 @@ export default function PeoplePage() {
     <>
       <Group justify="space-between" mb="md">
         <Title order={2}>People</Title>
-        <Button onClick={() => openForm(null)}>Add Person</Button>
+        {!readOnly && <Button onClick={() => openForm(null)}>Add Person</Button>}
       </Group>
 
       {isLoading && <Loader />}
       <ErrorMessage error={error} title="Could not load people" />
-      {data && <PeopleTable people={data.items} onEdit={openForm} onDelete={openDelete} />}
+      {data && <PeopleTable people={data.items} onEdit={openForm} onDelete={readOnly ? undefined : openDelete} />}
 
       <PersonFormModal caseId={caseId!} record={editing} opened={formOpened} onClose={formHandlers.close} />
       <PersonDeleteModal caseId={caseId!} record={deleting} opened={deleteOpened} onClose={deleteHandlers.close} />

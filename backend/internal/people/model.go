@@ -45,7 +45,7 @@ type UpdatePersonInput struct {
 	DeathPlace platform.NullString
 	Notes      platform.NullString
 	// ParentIDs and ChildIDs, when supplied, are the person's complete lists of
-	// active parents and children; links not listed are removed.
+	// visible parents and children; links not listed are removed.
 	ParentIDs *[]string
 	ChildIDs  *[]string
 }

@@ -62,7 +62,7 @@ func TestCreateCase_Valid(t *testing.T) {
 	require.NoError(t, json.NewDecoder(rec.Body).Decode(&got))
 	assert.NotEmpty(t, got.ID)
 	assert.Equal(t, "Test Case", got.Title)
-	assert.Equal(t, "active", got.Status)
+	assert.Equal(t, "in_progress", got.Status)
 }
 
 func TestCreateCase_EmptyTitle(t *testing.T) {
@@ -95,20 +95,20 @@ func TestUpdateCase_Title(t *testing.T) {
 	var got cases.Case
 	require.NoError(t, json.NewDecoder(rec.Body).Decode(&got))
 	assert.Equal(t, "Updated Title", got.Title)
-	assert.Equal(t, "active", got.Status)
+	assert.Equal(t, "in_progress", got.Status)
 }
 
 func TestUpdateCase_Status(t *testing.T) {
 	env := newTestEnv(t)
 	c := env.createCase(t, "My Case")
 
-	rec := env.do("PATCH", "/api/v1/cases/"+c.ID, map[string]string{"status": "archived"})
+	rec := env.do("PATCH", "/api/v1/cases/"+c.ID, map[string]string{"status": "on_hold"})
 
 	assert.Equal(t, http.StatusOK, rec.Code)
 	var got cases.Case
 	require.NoError(t, json.NewDecoder(rec.Body).Decode(&got))
 	assert.Equal(t, "My Case", got.Title)
-	assert.Equal(t, "archived", got.Status)
+	assert.Equal(t, "on_hold", got.Status)
 }
 
 func TestUpdateCase_BothFields(t *testing.T) {
@@ -136,7 +136,7 @@ func TestUpdateCase_EmptyBody(t *testing.T) {
 	var got cases.Case
 	require.NoError(t, json.NewDecoder(rec.Body).Decode(&got))
 	assert.Equal(t, "Unchanged", got.Title)
-	assert.Equal(t, "active", got.Status)
+	assert.Equal(t, "in_progress", got.Status)
 }
 
 func TestUpdateCase_EmptyTitle(t *testing.T) {

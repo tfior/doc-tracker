@@ -22,12 +22,12 @@ type Store interface {
 	IDsForPerson(ctx context.Context, caseID, personID string) ([]string, error)
 	Get(ctx context.Context, caseID, id string) (*LifeEvent, error)
 	LogName(ctx context.Context, caseID, id string) (string, error)
-	LockActive(ctx context.Context, caseID, id string) (personID string, err error)
+	LockVisible(ctx context.Context, caseID, id string) (personID string, err error)
 	ListLifeEvents(ctx context.Context, caseID string) ([]LifeEvent, error)
 	CreateLifeEvent(ctx context.Context, caseID, personID, eventType string, input UpdateLifeEventInput) (*LifeEvent, error)
 	UpdateLifeEvent(ctx context.Context, caseID, eventID string, input UpdateLifeEventInput) (*LifeEvent, error)
 	DeleteLifeEvent(ctx context.Context, caseID, eventID string) error
-	RequireActive(ctx context.Context, caseID, eventID string) (personID string, err error)
+	RequireVisible(ctx context.Context, caseID, eventID string) (personID string, err error)
 	Peek(ctx context.Context, caseID, eventID string) (Peeked, error)
 	SharedMarriages(ctx context.Context, caseID, personID string, lock bool) ([]SharedMarriage, error)
 	SpouseDetails(ctx context.Context, caseID, personID string) (*SpouseDetails, error)
@@ -47,7 +47,7 @@ func NewStore(db *sql.DB) Store {
 }
 
 // eventColumns are the columns scanLifeEvent reads, from life_events le joined
-// to its active documents d.
+// to its visible documents d.
 const eventColumns = `
 			le.id::text, le.case_id::text, le.person_id::text,
 			le.event_type::text,
@@ -64,8 +64,8 @@ func (s *store) ListLifeEvents(ctx context.Context, caseID string) ([]LifeEvent,
 	rows, err := platform.Conn(ctx, s.db).QueryContext(ctx, `
 		SELECT `+eventColumns+`
 		FROM life_events le
-		LEFT JOIN active_documents d ON d.life_event_id = le.id
-		WHERE le.id IN (SELECT id FROM active_life_events WHERE case_id = $1)
+		LEFT JOIN visible_documents d ON d.life_event_id = le.id
+		WHERE le.id IN (SELECT id FROM visible_life_events WHERE case_id = $1)
 		GROUP BY le.id
 		ORDER BY le.event_date COLLATE "C" ASC NULLS LAST, le.created_at ASC, le.id ASC`,
 		caseID)
@@ -199,7 +199,7 @@ func (s *store) get(ctx context.Context, caseID, eventID string, trashed bool) (
 	row := platform.Conn(ctx, s.db).QueryRowContext(ctx, `
 		SELECT `+eventColumns+`
 		FROM life_events le
-		LEFT JOIN active_documents d ON d.life_event_id = le.id
+		LEFT JOIN visible_documents d ON d.life_event_id = le.id
 		WHERE le.id = $1 AND le.case_id = $2 AND ($3 OR le.deleted_at IS NULL)
 		GROUP BY le.id`,
 		eventID, caseID, trashed,
@@ -293,18 +293,18 @@ func (s *store) lockPeopleOf(ctx context.Context, eventID string) error {
 	return nil
 }
 
-// RequireActive returns the event's person, or ErrNotFound unless the event is
-// active: not in the trash, in an active case, and with at least one spouse
-// active. It locks the event, its people and its case until the transaction
+// RequireVisible returns the event's person, or ErrNotFound unless the event is
+// visible: not in the trash, in a visible case, and with at least one spouse
+// visible. It locks the event, its people and its case until the transaction
 // ends, the people first.
-func (s *store) RequireActive(ctx context.Context, caseID, eventID string) (string, error) {
+func (s *store) RequireVisible(ctx context.Context, caseID, eventID string) (string, error) {
 	conn := platform.Conn(ctx, s.db)
 	if err := s.lockPeopleOf(ctx, eventID); err != nil {
 		return "", err
 	}
 	var personID string
 	err := conn.QueryRowContext(ctx,
-		`SELECT person_id::text FROM active_life_events WHERE id = $1 AND case_id = $2 FOR SHARE`,
+		`SELECT person_id::text FROM visible_life_events WHERE id = $1 AND case_id = $2 FOR SHARE`,
 		eventID, caseID,
 	).Scan(&personID)
 	if errors.Is(err, sql.ErrNoRows) {
@@ -494,10 +494,10 @@ func (s *store) PermanentDelete(ctx context.Context, caseID, id string) error {
 	return platform.RequireOneRow(result, ErrNotFound)
 }
 
-// LockActive takes an exclusive lock on a row about to be changed, then checks
-// that it is active. Taking the exclusive lock first means simultaneous writes
+// LockVisible takes an exclusive lock on a row about to be changed, then checks
+// that it is visible. Taking the exclusive lock first means simultaneous writes
 // to the same row wait for each other instead of deadlocking.
-func (s *store) LockActive(ctx context.Context, caseID, id string) (string, error) {
+func (s *store) LockVisible(ctx context.Context, caseID, id string) (string, error) {
 	if err := s.lockPeopleOf(ctx, id); err != nil {
 		return "", err
 	}
@@ -505,10 +505,10 @@ func (s *store) LockActive(ctx context.Context, caseID, id string) (string, erro
 		`SELECT id FROM life_events WHERE id = $1 FOR NO KEY UPDATE`, id); err != nil {
 		return "", fmt.Errorf("lock life_events: %w", err)
 	}
-	return s.RequireActive(ctx, caseID, id)
+	return s.RequireVisible(ctx, caseID, id)
 }
 
-// Get returns an active record, for the "before" side of an update's log entry.
+// Get returns a visible record, for the "before" side of an update's log entry.
 func (s *store) Get(ctx context.Context, caseID, id string) (*LifeEvent, error) {
 	return s.getLifeEvent(ctx, caseID, id)
 }
@@ -565,12 +565,12 @@ func (s *store) IDsForPerson(ctx context.Context, caseID, personID string) ([]st
 	return ids, rows.Err()
 }
 
-// DeletionImpact counts the active documents under a life event, which would
+// DeletionImpact counts the visible documents under a life event, which would
 // go with it.
 func (s *store) DeletionImpact(ctx context.Context, caseID, eventID string) (*DeletionImpact, error) {
 	var d DeletionImpact
 	err := platform.Conn(ctx, s.db).QueryRowContext(ctx,
-		`SELECT COUNT(*) FROM active_documents WHERE case_id = $1 AND life_event_id = $2`,
+		`SELECT COUNT(*) FROM visible_documents WHERE case_id = $1 AND life_event_id = $2`,
 		caseID, eventID,
 	).Scan(&d.Documents)
 	if err != nil {

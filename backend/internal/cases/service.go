@@ -31,8 +31,8 @@ func (s *Service) SetProgressCounter(p ProgressCounter) {
 	s.progress = p
 }
 
-func (s *Service) ListCases(ctx context.Context, page, perPage int) ([]CaseSummary, int, error) {
-	list, total, err := s.store.ListCases(ctx, page, perPage)
+func (s *Service) ListCases(ctx context.Context, f ListFilter, page, perPage int) ([]CaseSummary, int, error) {
+	list, total, err := s.store.ListCases(ctx, f, page, perPage)
 	if err != nil {
 		return nil, 0, err
 	}
@@ -64,17 +64,32 @@ func (s *Service) GetCase(ctx context.Context, caseID string) (*CaseDetail, erro
 	return d, nil
 }
 
-// RequireActive returns an error wrapping platform.ErrNotFound unless the case
-// exists and is not in the trash. Other modules call this through an interface.
+// RequireVisible returns an error wrapping platform.ErrNotFound unless the case
+// exists and is not in the trash. Other modules call it, through an interface,
+// before reading what is in a case.
+func (s *Service) RequireVisible(ctx context.Context, caseID string) error {
+	return s.store.RequireVisible(ctx, caseID)
+}
+
+// RequireActive returns an error unless the case is visible and not archived,
+// and locks it for the rest of the transaction. Every write to anything in a
+// case calls it before locking anything else, so that writes, archiving and
+// deleting the case always take their locks in the same order.
 func (s *Service) RequireActive(ctx context.Context, caseID string) error {
 	return s.store.RequireActive(ctx, caseID)
 }
 
-func (s *Service) CreateCase(ctx context.Context, title string) (*Case, error) {
+// RequireNotArchived is RequireActive for changes to records in the trash,
+// whose case may itself be in the trash. Called by the trash module.
+func (s *Service) RequireNotArchived(ctx context.Context, caseID string) error {
+	return s.store.RequireNotArchived(ctx, caseID)
+}
+
+func (s *Service) CreateCase(ctx context.Context, title string, notes platform.NullString) (*Case, error) {
 	var c *Case
 	err := platform.WithTx(ctx, s.db, func(ctx context.Context) error {
 		var err error
-		if c, err = s.store.CreateCase(ctx, title); err != nil {
+		if c, err = s.store.CreateCase(ctx, title, notes); err != nil {
 			return err
 		}
 		return s.rec.Record(ctx, c.ID, "created", c.ID, nil)
@@ -82,20 +97,30 @@ func (s *Service) CreateCase(ctx context.Context, title string) (*Case, error) {
 	return c, err
 }
 
-func (s *Service) UpdateCase(ctx context.Context, caseID string, version int, title *string, status *string) (*Case, error) {
+// lockForChange locks an active case about to be changed, checks the version
+// the change is based on, and returns the case as it is.
+func (s *Service) lockForChange(ctx context.Context, caseID string, version int) (*Case, error) {
+	if err := s.store.Lock(ctx, caseID); err != nil {
+		return nil, err
+	}
+	if err := s.store.RequireActive(ctx, caseID); err != nil {
+		return nil, err
+	}
+	c, err := s.store.Get(ctx, caseID)
+	if err != nil {
+		return nil, err
+	}
+	return c, platform.CheckVersion(c.Version, version)
+}
+
+func (s *Service) UpdateCase(ctx context.Context, caseID string, input UpdateCaseInput) (*Case, error) {
 	var c *Case
 	err := platform.WithTx(ctx, s.db, func(ctx context.Context) error {
-		if err := s.store.LockActive(ctx, caseID); err != nil {
-			return err
-		}
-		before, err := s.store.Get(ctx, caseID)
+		before, err := s.lockForChange(ctx, caseID, input.Version)
 		if err != nil {
 			return err
 		}
-		if err := platform.CheckVersion(before.Version, version); err != nil {
-			return err
-		}
-		if c, err = s.store.UpdateCase(ctx, caseID, title, status); err != nil {
+		if c, err = s.store.UpdateCase(ctx, caseID, input); err != nil {
 			return err
 		}
 		return s.rec.Record(ctx, caseID, "updated", caseID, activitylog.Diff(before.logFields(), c.logFields()))
@@ -103,16 +128,48 @@ func (s *Service) UpdateCase(ctx context.Context, caseID string, version int, ti
 	return c, err
 }
 
-func (s *Service) DeleteCase(ctx context.Context, caseID string, version int) error {
-	return platform.WithTx(ctx, s.db, func(ctx context.Context) error {
-		if err := s.store.LockActive(ctx, caseID); err != nil {
+// ArchiveCase makes a case read-only and hides it from the default case list.
+// Its status stays as it is.
+func (s *Service) ArchiveCase(ctx context.Context, caseID string) (*Case, error) {
+	return s.setArchived(ctx, caseID, true)
+}
+
+// UnarchiveCase makes an archived case active again.
+func (s *Service) UnarchiveCase(ctx context.Context, caseID string) (*Case, error) {
+	return s.setArchived(ctx, caseID, false)
+}
+
+func (s *Service) setArchived(ctx context.Context, caseID string, archived bool) (*Case, error) {
+	var c *Case
+	err := platform.WithTx(ctx, s.db, func(ctx context.Context) error {
+		if err := s.store.Lock(ctx, caseID); err != nil {
 			return err
 		}
 		before, err := s.store.Get(ctx, caseID)
 		if err != nil {
 			return err
 		}
-		if err := platform.CheckVersion(before.Version, version); err != nil {
+		action := "archived"
+		if !archived {
+			action = "unarchived"
+		}
+		if (before.ArchivedAt != nil) == archived {
+			if archived {
+				return platform.Conflict("This case is already archived.")
+			}
+			return platform.Conflict("This case is not archived.")
+		}
+		if c, err = s.store.SetArchived(ctx, caseID, archived); err != nil {
+			return err
+		}
+		return s.rec.Record(ctx, caseID, action, caseID, nil)
+	})
+	return c, err
+}
+
+func (s *Service) DeleteCase(ctx context.Context, caseID string, version int) error {
+	return platform.WithTx(ctx, s.db, func(ctx context.Context) error {
+		if _, err := s.lockForChange(ctx, caseID, version); err != nil {
 			return err
 		}
 		if err := s.store.DeleteCase(ctx, caseID); err != nil {

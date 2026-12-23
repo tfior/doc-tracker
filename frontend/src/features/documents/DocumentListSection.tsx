@@ -6,6 +6,7 @@ import { useState } from 'react';
 import { Divider, Group, Text, Button, Stack } from '@mantine/core';
 import { useDisclosure } from '@mantine/hooks';
 import type { Document } from '../../api/documents';
+import { useCaseReadOnly } from '../cases/useCaseReadOnly';
 import { docTypeLabel, phaseStatus } from './options';
 import DocumentFormModal from './DocumentFormModal';
 import DocumentDeleteModal from './DocumentDeleteModal';
@@ -22,6 +23,7 @@ interface DocumentListSectionProps {
 
 /** A person's or life event's documents, managed from inside its modal. */
 export default function DocumentListSection({ caseId, documents, emptyText, personId, lifeEventId }: DocumentListSectionProps) {
+  const readOnly = useCaseReadOnly(caseId);
   const [formOpened, formHandlers] = useDisclosure(false);
   const [deleteOpened, deleteHandlers] = useDisclosure(false);
   const [editing, setEditing] = useState<Document | null>(null);
@@ -42,7 +44,7 @@ export default function DocumentListSection({ caseId, documents, emptyText, pers
       <Divider mt="xs" />
       <Group justify="space-between" align="center">
         <Text fw={500} size="sm">Documents</Text>
-        <Button size="xs" variant="light" onClick={() => openForm(null)}>Add</Button>
+        {!readOnly && <Button size="xs" variant="light" onClick={() => openForm(null)}>Add</Button>}
       </Group>
       {documents.length === 0 && <Text size="sm" c="dimmed">{emptyText}</Text>}
       <Stack gap="xs">
@@ -57,8 +59,10 @@ export default function DocumentListSection({ caseId, documents, emptyText, pers
               </Text>
             </div>
             <Group gap="xs" wrap="nowrap">
-              <Button size="xs" variant="subtle" onClick={() => openForm(doc)}>Edit</Button>
-              <Button size="xs" variant="subtle" color="red" onClick={() => openDelete(doc)}>Delete</Button>
+              <Button size="xs" variant="subtle" onClick={() => openForm(doc)}>{readOnly ? 'View' : 'Edit'}</Button>
+              {!readOnly && (
+                <Button size="xs" variant="subtle" color="red" onClick={() => openDelete(doc)}>Delete</Button>
+              )}
             </Group>
           </Group>
         ))}

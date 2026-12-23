@@ -13,7 +13,8 @@ interface LifeEventsTableProps {
   lifeEvents: LifeEvent[];
   people: Person[];
   onEdit: (le: LifeEvent) => void;
-  onDelete: (le: LifeEvent) => void;
+  /** Left out when the case cannot be changed. */
+  onDelete?: (le: LifeEvent) => void;
 }
 
 export default function LifeEventsTable({ lifeEvents, people, onEdit, onDelete }: LifeEventsTableProps) {
@@ -50,9 +51,9 @@ export default function LifeEventsTable({ lifeEvents, people, onEdit, onDelete }
             </Table.Td>
             <Table.Td>
               <Group gap="xs" justify="flex-end" onClick={(ev) => ev.stopPropagation()}>
-                <Button size="xs" variant="subtle" color="red" onClick={() => onDelete(e)}>
-                  Delete
-                </Button>
+                {onDelete && (
+                  <Button size="xs" variant="subtle" color="red" onClick={() => onDelete(e)}>Delete</Button>
+                )}
               </Group>
             </Table.Td>
           </Table.Tr>
