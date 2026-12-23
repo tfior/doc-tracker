@@ -24,7 +24,7 @@ See [docs/milestones.md](docs/milestones.md) for the detailed checklist.
 ### Prerequisites
 
 - Docker with the Compose plugin
-- Go 1.27 and Node 24. Exact versions are pinned in [.tool-versions](.tool-versions); with [asdf](https://asdf-vm.com), `asdf install` sets up both.
+- Go 1.27 and Node 24. Exact versions are pinned in [.tool-versions](.tool-versions); with [mise](https://mise.jdx.dev), `mise install` sets up both.
 - Make
 
 ### First-time setup
