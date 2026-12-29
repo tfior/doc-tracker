@@ -6,6 +6,7 @@ package applications
 
 import (
 	"cmp"
+	"maps"
 	"slices"
 )
 
@@ -28,6 +29,11 @@ func (a *Application) derive(docs []PacketDocument, rank map[string]int) {
 		}
 	}
 
+	comparePeople := func(x, y string) int {
+		return cmp.Or(cmp.Compare(generation[x], generation[y]), cmp.Compare(rank[x], rank[y]))
+	}
+	a.peopleOnLines = slices.SortedFunc(maps.Keys(generation), comparePeople)
+
 	// owner is the person a document is listed under: its own, or for a shared
 	// marriage the first spouse who is on a path.
 	owner := map[string]string{}
@@ -47,10 +53,8 @@ func (a *Application) derive(docs []PacketDocument, rank map[string]int) {
 		}
 	}
 	slices.SortStableFunc(a.documents, func(x, y PacketDocument) int {
-		px, py := owner[x.ID], owner[y.ID]
 		return cmp.Or(
-			cmp.Compare(generation[px], generation[py]),
-			cmp.Compare(rank[px], rank[py]),
+			comparePeople(owner[x.ID], owner[y.ID]),
 			compareDates(x.EventDate, y.EventDate),
 		)
 	})

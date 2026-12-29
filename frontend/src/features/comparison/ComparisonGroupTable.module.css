@@ -1,0 +1,25 @@
+/* This Source Code Form is subject to the terms of the Mozilla Public
+ * License, v. 2.0. If a copy of the MPL was not distributed with this
+ * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
+
+/* Compact, so that as much as possible can be compared at once. */
+.table {
+  table-layout: fixed;
+  font-size: var(--mantine-font-size-xs);
+  line-height: 1.35;
+  --table-vertical-spacing: 4px;
+  --table-horizontal-spacing: 6px;
+}
+
+.table td {
+  vertical-align: top;
+  overflow-wrap: anywhere;
+}
+
+/* One line: the label, then the name and birth details. */
+.relative {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 6px;
+  margin-bottom: 2px;
+}

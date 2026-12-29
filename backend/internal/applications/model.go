@@ -44,6 +44,9 @@ type Application struct {
 	DocumentsTotal int      `json:"documents_total"`
 
 	documents []PacketDocument
+	// peopleOnLines is everyone on its applicants' pursued claim lines, in
+	// packet order.
+	peopleOnLines []string
 }
 
 // Applicant is a person taking part in an application.
