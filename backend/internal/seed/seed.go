@@ -359,7 +359,8 @@ func rossi(b *builder) {
 
 	b.document(giuseppe, b.vital(giuseppe, "birth"), "birth_certificate", "Italian Birth Certificate", with(checked, fields{
 		"issuing_authority": "Comune di Palermo", "issue_date": "2024-03-12", "registration_date": "1875-03-17",
-		"recorded": fields{"subject": who("Giuseppe Rossi", "1875-03-15", 0, "Palermo")},
+		"recorded_event_date": "1875-03-15",
+		"recorded":            fields{"subject": who("Giuseppe Rossi", "", 0, "Palermo")},
 	}), readyItaly)
 	b.document(giuseppe, gMarriage, "marriage_certificate", "Marriage Certificate", with(checked, fields{
 		"issuing_authority": "New York City Clerk", "recorded": fields{"subject": who("Giuseppe Rossi", "", 0, "Palermo, Italy")},
@@ -373,7 +374,8 @@ func rossi(b *builder) {
 
 	b.document(antonio, b.vital(antonio, "birth"), "birth_certificate", "US Birth Certificate", with(checked, fields{
 		"issuing_authority": "NYC Department of Health", "issue_date": "2024-02-20",
-		"recorded": fields{"subject": who("Antonio Rossi", "1905-09-22", 0, "New York")},
+		"recorded_event_date": "1905-09-22",
+		"recorded":            fields{"subject": who("Antonio Rossi", "", 0, "New York")},
 	}), ready)
 	b.document(antonio, aMarriage, "marriage_certificate", "Marriage Certificate", fields{
 		"recorded": fields{"subject": who("Antonio Rossi", "", 0, "")},
@@ -385,14 +387,16 @@ func rossi(b *builder) {
 
 	b.document(carlo, b.vital(carlo, "birth"), "birth_certificate", "US Birth Certificate", with(checked, fields{
 		"issuing_authority": "NYC Department of Health", "issue_date": "2024-02-20",
-		"recorded": fields{"subject": who("Carlo Rossi", "1932-08-11", 0, "Brooklyn")},
+		"recorded_event_date": "1932-08-11",
+		"recorded":            fields{"subject": who("Carlo Rossi", "", 0, "Brooklyn")},
 	}), phases{"official_copy": "Complete", "amendment": "Not Required", "apostille": "Sent"})
 	b.document(carlo, cMarriage, "marriage_certificate", "Marriage Certificate", nil, phases{"official_copy": "Requested"})
 	b.document(carlo, b.vital(carlo, "death"), "death_certificate", "Death Certificate", nil, notStarted)
 
 	b.document(sofia, b.vital(sofia, "birth"), "birth_certificate", "US Birth Certificate", with(checked, fields{
 		"issuing_authority": "NYC Department of Health", "issue_date": "2024-01-15",
-		"recorded": fields{"subject": who("Sofia Rossi", "1962-03-08", 0, "Queens")},
+		"recorded_event_date": "1962-03-08",
+		"recorded":            fields{"subject": who("Sofia Rossi", "", 0, "Queens")},
 	}), ready)
 	b.document(sofia, sMarriage, "marriage_certificate", "Marriage Certificate", nil, phases{"official_copy": "Researching"})
 
@@ -438,7 +442,7 @@ func esposito(b *builder) {
 		"issuing_authority": "Comune di Napoli", "issue_date": "2024-05-06",
 		"recorded_event_date": "1934-11-20",
 		"recorded": fields{
-			"subject": who("Paolo Esposito", "1934-11-20", 0, "Napoli"),
+			"subject": who("Paolo Esposito", "", 0, "Napoli"),
 			"father":  who("Gennaro Esposito", "", 31, "Napoli"), "mother": who("Concetta Russo", "", 27, "Napoli"),
 		},
 	}), readyItaly)
@@ -461,7 +465,7 @@ func esposito(b *builder) {
 		"issuing_authority":   "Comune di Avellino",
 		"recorded_event_date": "1938-05-02",
 		"recorded": fields{
-			"subject": who("Lucia Bianchi", "1938-05-02", 0, "Avellino"),
+			"subject": who("Lucia Bianchi", "", 0, "Avellino"),
 			"father":  who("Carmine Bianchi", "", 35, "Avellino"), "mother": who("Rosa Greco", "", 29, "Avellino"),
 		},
 	}, phases{"official_copy": "Requested"})
@@ -479,7 +483,7 @@ func esposito(b *builder) {
 		"recorded_event_date": "1963-01-30",
 		// Her mother was 24 by her own birth certificate, for the comparison to show.
 		"recorded": fields{
-			"subject": who("Anna Esposito", "1963-01-30", 0, "Boston"),
+			"subject": who("Anna Esposito", "", 0, "Boston"),
 			"father":  who("Paolo Esposito", "", 28, "Italy"), "mother": who("Lucia Bianchi", "", 25, "Italy"),
 		},
 	}), phases{"official_copy": "Complete", "amendment": "Not Required", "apostille": "Sent"})
@@ -497,7 +501,7 @@ func esposito(b *builder) {
 		"issuing_authority": "Massachusetts Registry of Vital Records", "issue_date": "2024-04-02",
 		"recorded_event_date": "1991-04-17",
 		"recorded": fields{
-			"subject": who("Emily Keller", "1991-04-17", 0, "Cambridge"),
+			"subject": who("Emily Keller", "", 0, "Cambridge"),
 			"father":  who("David Keller", "", 30, "Hartford"), "mother": who("Anna Esposito", "", 28, "Boston"),
 		},
 	}), ready)

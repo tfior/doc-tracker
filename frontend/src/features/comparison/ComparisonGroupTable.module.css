@@ -23,3 +23,47 @@
   gap: 0 6px;
   margin-bottom: 2px;
 }
+
+/* Each row is a body of its own, with its messages below it. */
+.body + .body {
+  border-top: 1px solid var(--table-border-color);
+}
+
+.body tr[data-unsaved] {
+  background-color: light-dark(var(--mantine-color-yellow-0), rgba(255, 212, 59, 0.08));
+}
+
+.body tr[aria-busy='true'] {
+  opacity: 0.6;
+}
+
+.cell {
+  cursor: cell;
+}
+
+.cell:focus,
+.cell:focus-within {
+  outline: 2px solid var(--mantine-primary-color-filled);
+  outline-offset: -2px;
+}
+
+.cell[data-invalid] {
+  background-color: var(--mantine-color-red-light);
+}
+
+.input {
+  display: block;
+  width: 100%;
+  padding: 0;
+  border: 0;
+  outline: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+}
+
+/* The values of a cell that holds several, one to a line. */
+.input + .input {
+  margin-top: 2px;
+  border-top: 1px dotted var(--mantine-color-dimmed);
+}

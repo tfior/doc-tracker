@@ -41,7 +41,7 @@ func rec(role string, details any) map[string]any {
 func TestRecorded_EachIndividual(t *testing.T) {
 	e := newEnv(t)
 	c := e.createCase(t)
-	doc := e.createDocument(t, c, e.createPerson(t, c, "Anna"), "")
+	doc := e.createDocumentWith(t, c, e.createPerson(t, c, "Anna"), map[string]any{"document_type": "other"})["id"].(string)
 	d := e.get(t, c, "documents", doc)
 	for _, role := range append(recordedRoles, "spouse_father", "spouse_mother") {
 		assert.Contains(t, d["recorded"], role)

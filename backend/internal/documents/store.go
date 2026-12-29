@@ -431,6 +431,7 @@ func scanDocument(scan func(...any) error) (*Document, error) {
 	if d.Recorded, err = parseRecorded(recorded); err != nil {
 		return nil, err
 	}
+	d.fillBirthDate()
 	setString(&d.Notes, notes)
 	setString(&d.OfficialCopyReference, ocRef)
 	setString(&d.AmendmentReference, amRef)

@@ -8,10 +8,10 @@ The design docs (`domain-model.md`, `architecture.md`, `api-conventions.md`) des
 | 2 | A case can be created and managed | Done |
 | 3 | Integrity: the data can be trusted | Done |
 | 4 | Dates and life events | Done |
-| 5 | Readiness | Next |
-| 6 | Cases and applications | |
-| 7 | Comparison | |
-| 8 | Deployable — **MVP complete** | |
+| 5 | Readiness | Done |
+| 6 | Cases and applications | Done |
+| 7 | Comparison | Done |
+| 8 | Deployable — **MVP complete** | Next |
 | 9 | Files | After the MVP |
 | 10 | Exports | After the MVP |
 
@@ -320,15 +320,15 @@ After this milestone, what every document records about a person can be compared
 - [x] Recorded event and marriage dates
 - [x] Recorded ages, returned with the birth window they imply
 - [x] Changing any recorded detail clears the details check
-- [ ] The comparison for a claim line or an application
+- [x] The comparison for a claim line or an application
 
 ### Frontend
 
 - [x] Document form: recorded details for each individual
-- [ ] Comparison page, filtered by claim line or application
-- [ ] Editing in the table: arrow keys, Tab, typing, Enter and Esc; each row saved when it is left, with a conflict shown on that row only
-- [ ] Details check in the table
-- [ ] Set an event's date from the document's recorded date
+- [x] Comparison page, filtered by claim line or application
+- [x] Editing in the table: arrow keys, Tab, typing, Enter and Esc; each row saved when it is left, with a conflict shown on that row only
+- [x] Details check in the table
+- [x] Set an event's date from the document's recorded date
 
 ---
 

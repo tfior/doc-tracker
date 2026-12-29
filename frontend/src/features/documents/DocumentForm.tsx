@@ -12,11 +12,11 @@ import PartialDateInput from '../../components/PartialDateInput';
 import ErrorMessage from '../../components/ErrorMessage';
 import FormButtons from '../../components/FormButtons';
 import FormFields from '../../components/FormFields';
-import { RECORDED_FIELDS, type DocumentFormValues, type PhaseValues } from './documentFormValues';
+import { RECORDED_FIELDS, withOneBirthDate, type DocumentFormValues, type PhaseValues } from './documentFormValues';
 import RecordedIndividualFields from './RecordedIndividualFields';
 import { OWN_ROLES, RECORDED_ROLES } from './recorded';
 import { fieldErrors } from '../../lib/errors';
-import { formatQualifiedDate, formatTimestampDate, localDay } from '../../lib/dates';
+import { formatQualifiedDate, formatTimestampDate, localDay, partialDate } from '../../lib/dates';
 import { personName, personOptions } from '../people/personName';
 import { eventTypeLabel } from '../life-events/options';
 import {
@@ -71,10 +71,26 @@ export default function DocumentForm({
   // ticks it again once they have compared the new value with the scan.
   // Putting every detail back as it was restores the saved check.
   function setRecorded<K extends typeof RECORDED_FIELDS[number]>(key: K, value: DocumentFormValues[K]) {
+    setValues((prev) => afterRecordedEdit({ ...prev, [key]: value }));
+  }
+
+  function afterRecordedEdit(edited: DocumentFormValues): DocumentFormValues {
+    const next = withOneBirthDate(edited);
+    const unchanged = RECORDED_FIELDS.every((f) => JSON.stringify(next[f]) === JSON.stringify(initial[f]));
+    return { ...next, details_checked: unchanged ? initial.details_checked : false };
+  }
+
+  // A document that becomes a birth certificate has one date for the event and
+  // the birth. The birth date fills it when there is no event date.
+  function setType(documentType: string) {
     setValues((prev) => {
-      const next = { ...prev, [key]: value };
-      const unchanged = RECORDED_FIELDS.every((f) => JSON.stringify(next[f]) === JSON.stringify(initial[f]));
-      return { ...next, details_checked: unchanged ? initial.details_checked : false };
+      const next = { ...prev, document_type: documentType };
+      if (documentType !== 'birth_certificate') return next;
+      return afterRecordedEdit({
+        ...next,
+        recorded_event_date: partialDate(prev.recorded_event_date) === null
+          ? prev.recorded.subject.birth_date : prev.recorded_event_date,
+      });
     });
   }
 
@@ -149,6 +165,7 @@ export default function DocumentForm({
   // date already recorded stays on show, so it can be seen and cleared.
   const showMarriageDate = values.document_type !== 'marriage_certificate'
     || initial.recorded_marriage_date.year !== '' || values.recorded_marriage_date.year !== '';
+  const isBirthCertificate = values.document_type === 'birth_certificate';
   // The saved birth windows stand only while the dates they count from do.
   const sameDates = values.life_event_id === initial.life_event_id
     && JSON.stringify(values.recorded_event_date) === JSON.stringify(initial.recorded_event_date);
@@ -172,7 +189,7 @@ export default function DocumentForm({
             label="Type"
             data={DOC_TYPE_OPTIONS}
             value={values.document_type}
-            onChange={(v) => set('document_type', v ?? '')}
+            onChange={(v) => setType(v ?? '')}
             error={errors.document_type}
             required
           />
@@ -222,7 +239,7 @@ export default function DocumentForm({
         <Divider label="As recorded in document" labelPosition="left" />
         <Group align="flex-start">
           <PartialDateInput
-            label="Event Date"
+            label={isBirthCertificate ? 'Date of Birth' : 'Event Date'}
             value={values.recorded_event_date}
             onChange={(v) => setRecorded('recorded_event_date', v)}
             error={errors.recorded_event_date}
@@ -240,6 +257,7 @@ export default function DocumentForm({
           <RecordedIndividualFields
             key={role}
             role={role}
+            hideBirthDate={isBirthCertificate && role === 'subject'}
             label={roleLabels[role]}
             value={values.recorded[role]}
             onChange={(v) => setRecorded('recorded', { ...values.recorded, [role]: v })}

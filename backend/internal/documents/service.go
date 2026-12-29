@@ -225,6 +225,9 @@ func (s *Service) CreateDocument(ctx context.Context, caseID, personID, docType,
 		if err := s.requireParents(ctx, caseID, personID, input.LifeEventID); err != nil {
 			return err
 		}
+		if err := input.settleBirthDate(docType, nil); err != nil {
+			return err
+		}
 		var checkedBy string
 		if input.DetailsChecked != nil && *input.DetailsChecked {
 			var err error
@@ -233,7 +236,7 @@ func (s *Service) CreateDocument(ctx context.Context, caseID, personID, docType,
 			}
 		}
 		var err error
-		if d, err = s.store.CreateDocument(ctx, caseID, personID, docType, title, input, checkedBy); err != nil {
+		if d, err = s.store.CreateDocument(ctx, caseID, personID, docType, title, input.storedOnce(docType), checkedBy); err != nil {
 			return err
 		}
 		if err := s.setLimit(ctx, caseID, d.ID, input.LimitedTo); err != nil {
@@ -293,6 +296,13 @@ func (s *Service) UpdateDocument(ctx context.Context, caseID, docID string, inpu
 				return err
 			}
 		}
+		docType := before.DocumentType
+		if input.DocumentType != nil {
+			docType = *input.DocumentType
+		}
+		if err := input.settleBirthDate(docType, before); err != nil {
+			return err
+		}
 		check := checkFor(input, before)
 		var userID string
 		if check == checkSet {
@@ -300,7 +310,7 @@ func (s *Service) UpdateDocument(ctx context.Context, caseID, docID string, inpu
 				return err
 			}
 		}
-		if _, err = s.store.UpdateDocument(ctx, caseID, docID, input, check, userID); err != nil {
+		if _, err = s.store.UpdateDocument(ctx, caseID, docID, input.storedOnce(docType), check, userID); err != nil {
 			return err
 		}
 		if err := s.setLimit(ctx, caseID, docID, input.LimitedTo); err != nil {

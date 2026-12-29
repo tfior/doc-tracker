@@ -12,8 +12,8 @@ backend:
 frontend:
 	cd frontend && npm run dev
 
-migrate:
-	migrate -path backend/db/migrations -database "postgres://$(DB_USER):$(DB_PASSWORD)@$(DB_HOST):$(DB_PORT)/$(DB_NAME)?sslmode=disable" up
+migrate: ## the backend also does this when it starts
+	cd backend && go run ./cmd/migrate
 
 seed:
 	cd backend && go run ./cmd/seed

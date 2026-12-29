@@ -12,6 +12,7 @@ import type { ComparisonFilter } from '../../api/comparison';
 import type { Document } from '../../api/documents';
 import { applicationsQuery, claimLinesQuery, comparisonQuery, documentsQuery, peopleQuery } from '../../api/queries';
 import ErrorMessage from '../../components/ErrorMessage';
+import { useCaseReadOnly } from '../cases/useCaseReadOnly';
 import DocumentFormModal from '../documents/DocumentFormModal';
 import { personName } from '../people/personName';
 import ComparisonGroupTable from './ComparisonGroupTable';
@@ -19,6 +20,7 @@ import ComparisonGroupTable from './ComparisonGroupTable';
 /** Compares recorded details for one claim line or application, never the whole case. */
 export default function ComparisonPage() {
   const { caseId } = useParams<{ caseId: string }>();
+  const readOnly = useCaseReadOnly(caseId!);
   const [params, setParams] = useSearchParams();
   const linesQ = useQuery(claimLinesQuery(caseId!));
   const appsQ = useQuery(applicationsQuery(caseId!));
@@ -90,8 +92,14 @@ export default function ComparisonPage() {
           {comparison.data?.people.length === 0 && (
             <Text c="dimmed">No one in this application has a claim line the case is pursuing.</Text>
           )}
+          {!readOnly && comparison.data?.people.some((g) => g.documents.length > 0) && (
+            <Text size="sm" c="dimmed">
+              Move with the arrow keys or Tab. Type to fill or replace a cell, or press Enter or double-click to
+              edit what is there. Esc undoes the cell. Each row is saved when you leave it.
+            </Text>
+          )}
           {comparison.data?.people.map((g) => (
-            <ComparisonGroupTable key={g.person_id} group={g} onOpenDocument={openDocument} />
+            <ComparisonGroupTable key={g.person_id} caseId={caseId!} group={g} readOnly={readOnly} onOpenDocument={openDocument} />
           ))}
         </Stack>
       )}
