@@ -126,7 +126,8 @@ func TestMigration_DatesCarriedForward(t *testing.T) {
 
 	var issue, registration, recordedBirth string
 	require.NoError(t, db.QueryRow(
-		`SELECT issue_date, registration_date, recorded_birth_date FROM documents WHERE id = $1`, docID).
+		`SELECT d.issue_date, d.registration_date, r.birth_date
+		 FROM documents d JOIN recorded_individuals r ON r.document_id = d.id AND r.role = 'subject' WHERE d.id = $1`, docID).
 		Scan(&issue, &registration, &recordedBirth))
 	assert.Equal(t, "1990-05-04", issue)
 	assert.Equal(t, "1902-06-12", registration)
@@ -453,4 +454,57 @@ func TestMigration_PursuedRootCarriedForward(t *testing.T) {
 	var root string
 	require.NoError(t, db.QueryRow(`SELECT pursued_root_person_id FROM cases WHERE id = $1`, caseID).Scan(&root))
 	assert.Equal(t, personID, root)
+}
+
+// Scenario 7 (recorded details): what documents recorded about their subject
+// is kept, with the given name and surname joined. The details check stays,
+// and the new recorded event date starts blank.
+func TestMigration_RecordedDetailsCarriedForward(t *testing.T) {
+	db, m := migrateTo(t, 18)
+
+	var caseID, personID string
+	require.NoError(t, db.QueryRow(`INSERT INTO cases (title) VALUES ('Rossi') RETURNING id`).Scan(&caseID))
+	require.NoError(t, db.QueryRow(
+		`INSERT INTO people (case_id, first_name, last_name) VALUES ($1, 'Giuseppe', 'Rossi') RETURNING id`,
+		caseID).Scan(&personID))
+	insert := func(given, surname, birthDate, birthPlace any) string {
+		var id string
+		require.NoError(t, db.QueryRow(`
+			INSERT INTO documents
+				(case_id, person_id, document_type, title, details_checked, details_checked_at,
+				 recorded_given_name, recorded_surname, recorded_birth_date, recorded_birth_place,
+				 official_copy_status_id, amendment_status_id, apostille_status_id, translation_status_id)
+			VALUES ($1, $2, 'other', 'x', TRUE, NOW(), $3, $4, $5, $6,
+				(SELECT id FROM document_statuses WHERE system_key = 'official_copy_default'),
+				(SELECT id FROM document_statuses WHERE system_key = 'amendment_default'),
+				(SELECT id FROM document_statuses WHERE system_key = 'apostille_default'),
+				(SELECT id FROM document_statuses WHERE system_key = 'translation_default'))
+			RETURNING id`, caseID, personID, given, surname, birthDate, birthPlace).Scan(&id))
+		return id
+	}
+	full := insert("Giuseppe", "Rossi", "1890-03", "Napoli")
+	surnameOnly := insert(nil, "Rossi", nil, nil)
+	empty := insert(nil, "", nil, nil)
+
+	up(t, m)
+
+	recorded := func(id string) (name, birthDate, birthPlace sql.NullString) {
+		require.NoError(t, db.QueryRow(
+			`SELECT name, birth_date, birth_place FROM recorded_individuals WHERE document_id = $1 AND role = 'subject'`, id).
+			Scan(&name, &birthDate, &birthPlace))
+		return
+	}
+	name, birthDate, birthPlace := recorded(full)
+	assert.Equal(t, []string{"Giuseppe Rossi", "1890-03", "Napoli"}, []string{name.String, birthDate.String, birthPlace.String})
+	name, birthDate, _ = recorded(surnameOnly)
+	assert.Equal(t, "Rossi", name.String)
+	assert.False(t, birthDate.Valid)
+
+	var rows, checked, dated int
+	require.NoError(t, db.QueryRow(`SELECT COUNT(*) FROM recorded_individuals WHERE document_id = $1`, empty).Scan(&rows))
+	assert.Zero(t, rows, "nothing was recorded")
+	require.NoError(t, db.QueryRow(
+		`SELECT COUNT(*) FILTER (WHERE details_checked), COUNT(recorded_event_date) FROM documents`).Scan(&checked, &dated))
+	assert.Equal(t, 3, checked)
+	assert.Zero(t, dated)
 }

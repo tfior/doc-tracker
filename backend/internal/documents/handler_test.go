@@ -134,17 +134,15 @@ func TestCreateDocument_WithOptionalFields(t *testing.T) {
 	le := env.createLifeEvent(t, c.ID, p.ID)
 
 	rec := env.do("POST", "/api/v1/cases/"+c.ID+"/documents", map[string]any{
-		"person_id":            p.ID,
-		"document_type":        "birth_certificate",
-		"title":                "Giuseppe Birth Cert",
-		"life_event_id":        le.ID,
-		"issuing_authority":    "Comune di Napoli",
-		"issue_date":           "1895-01-01",
-		"recorded_given_name":  "Giuseppe",
-		"recorded_surname":     "Rossi",
-		"recorded_birth_date":  "1880-06-01",
-		"recorded_birth_place": "Napoli",
-		"notes":                "Original Italian document",
+		"person_id":         p.ID,
+		"document_type":     "birth_certificate",
+		"title":             "Giuseppe Birth Cert",
+		"life_event_id":     le.ID,
+		"issuing_authority": "Comune di Napoli",
+		"issue_date":        "1895-01-01",
+		"recorded": map[string]any{"subject": map[string]any{
+			"name": "Giuseppe Rossi", "birth_date": "1880-06-01", "birth_place": "Napoli"}},
+		"notes": "Original Italian document",
 	})
 
 	assert.Equal(t, http.StatusCreated, rec.Code)
@@ -154,10 +152,9 @@ func TestCreateDocument_WithOptionalFields(t *testing.T) {
 	assert.Equal(t, le.ID, *got.LifeEventID)
 	require.NotNil(t, got.IssuingAuthority)
 	assert.Equal(t, "Comune di Napoli", *got.IssuingAuthority)
-	require.NotNil(t, got.RecordedGivenName)
-	assert.Equal(t, "Giuseppe", *got.RecordedGivenName)
-	require.NotNil(t, got.RecordedBirthPlace)
-	assert.Equal(t, "Napoli", *got.RecordedBirthPlace)
+	require.NotNil(t, got.Recorded["subject"])
+	assert.Equal(t, "Giuseppe Rossi", *got.Recorded["subject"].Name)
+	assert.Equal(t, "Napoli", *got.Recorded["subject"].BirthPlace)
 }
 
 func TestCreateDocument_MissingPersonID(t *testing.T) {
@@ -285,17 +282,14 @@ func TestUpdateDocument_RecordedFields(t *testing.T) {
 	d := env.createDocument(t, c.ID, p.ID, "birth_certificate", "Giuseppe Birth Cert")
 
 	rec := env.do("PATCH", "/api/v1/cases/"+c.ID+"/documents/"+d.ID, map[string]any{
-		"recorded_given_name": "Giuseppe",
-		"recorded_surname":    "Rossi",
+		"recorded": map[string]any{"subject": map[string]any{"name": "Giuseppe Rossi"}},
 	})
 
 	assert.Equal(t, http.StatusOK, rec.Code)
 	var got documents.Document
 	require.NoError(t, json.NewDecoder(rec.Body).Decode(&got))
-	require.NotNil(t, got.RecordedGivenName)
-	assert.Equal(t, "Giuseppe", *got.RecordedGivenName)
-	require.NotNil(t, got.RecordedSurname)
-	assert.Equal(t, "Rossi", *got.RecordedSurname)
+	require.NotNil(t, got.Recorded["subject"])
+	assert.Equal(t, "Giuseppe Rossi", *got.Recorded["subject"].Name)
 }
 
 func TestUpdateDocument_ClearOptionalField(t *testing.T) {
@@ -307,20 +301,20 @@ func TestUpdateDocument_ClearOptionalField(t *testing.T) {
 		"person_id":           p.ID,
 		"document_type":       "birth_certificate",
 		"title":               "Some Doc",
-		"recorded_given_name": "Giuseppe",
+		"recorded_event_date": "1880",
 	})
 	require.Equal(t, http.StatusCreated, createRec.Code)
 	var d documents.Document
 	require.NoError(t, json.NewDecoder(createRec.Body).Decode(&d))
 
 	rec := env.do("PATCH", "/api/v1/cases/"+c.ID+"/documents/"+d.ID, map[string]any{
-		"recorded_given_name": nil,
+		"recorded_event_date": nil,
 	})
 
 	assert.Equal(t, http.StatusOK, rec.Code)
 	var got documents.Document
 	require.NoError(t, json.NewDecoder(rec.Body).Decode(&got))
-	assert.Nil(t, got.RecordedGivenName)
+	assert.Nil(t, got.RecordedEventDate)
 }
 
 func TestUpdateDocument_InvalidDocumentType(t *testing.T) {

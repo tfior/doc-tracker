@@ -30,6 +30,28 @@ export interface Readiness {
   reasons: string[];
 }
 
+/** Whom a document records details of, relative to its subject. */
+export type RecordedRole = 'subject' | 'father' | 'mother' | 'spouse' | 'spouse_father' | 'spouse_mother';
+
+/** The first and last birth dates a recorded age allows. */
+export interface BirthWindow {
+  earliest: string;
+  latest: string;
+}
+
+/** What a document records about one individual, exactly as written. */
+export interface IndividualInput {
+  name: string | null;
+  birth_date: string | null;
+  age: number | null;
+  birth_place: string | null;
+}
+
+export interface Individual extends IndividualInput {
+  /** Null without an age, or without an exact date to count it from. */
+  birth_window: BirthWindow | null;
+}
+
 export interface Document {
   id: string;
   case_id: string;
@@ -40,10 +62,12 @@ export interface Document {
   issuing_authority: string | null;
   issue_date: string | null;
   registration_date: string | null;
-  recorded_given_name: string | null;
-  recorded_surname: string | null;
-  recorded_birth_date: string | null;
-  recorded_birth_place: string | null;
+  /** The date of its own event, as the document gives it. */
+  recorded_event_date: string | null;
+  /** The date of its person's marriage, when it is not the marriage certificate. */
+  recorded_marriage_date: string | null;
+  /** Null for anyone it records nothing about. */
+  recorded: Record<RecordedRole, Individual | null>;
   details_checked: boolean;
   details_checked_at: string | null;
   details_checked_by: UserRef | null;
@@ -97,10 +121,10 @@ export interface DocumentInput {
   issuing_authority?: string | null;
   issue_date?: string | null;
   registration_date?: string | null;
-  recorded_given_name?: string | null;
-  recorded_surname?: string | null;
-  recorded_birth_date?: string | null;
-  recorded_birth_place?: string | null;
+  recorded_event_date?: string | null;
+  recorded_marriage_date?: string | null;
+  /** Each one sent replaces everything recorded about them; null clears them. */
+  recorded?: Partial<Record<RecordedRole, IndividualInput | null>>;
   notes?: string | null;
   /** Sending true with a changed recorded detail records a new check; changing one without it clears the check. */
   details_checked?: boolean;

@@ -2,8 +2,10 @@
  * License, v. 2.0. If a copy of the MPL was not distributed with this
  * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
 
-import type { Document, DocumentInput } from '../../api/documents';
+import type { Document, DocumentInput, RecordedRole } from '../../api/documents';
 import { PHASES, phaseReferenceField, phaseSinceField, phaseStatus, phaseStatusField, type Phase } from './options';
+import { RECORDED_ROLES, individualInput, individualValues, type IndividualValues } from './recorded';
+import { changedFields } from '../../lib/changes';
 import { dateParts, localDay, partialDate, startOfLocalDay, type DateParts } from '../../lib/dates';
 
 /** One phase as typed: its status, the local day it entered it, and its reference. */
@@ -24,10 +26,9 @@ export interface DocumentFormValues {
   issuing_authority: string;
   issue_date: DateParts;
   registration_date: DateParts;
-  recorded_given_name: string;
-  recorded_surname: string;
-  recorded_birth_date: DateParts;
-  recorded_birth_place: string;
+  recorded_event_date: DateParts;
+  recorded_marriage_date: DateParts;
+  recorded: Record<RecordedRole, IndividualValues>;
   notes: string;
   details_checked: boolean;
   for_submission: boolean;
@@ -37,8 +38,12 @@ export interface DocumentFormValues {
 
 /** The fields the details check attests to. Editing one clears the check in the form. */
 export const RECORDED_FIELDS = [
-  'recorded_given_name', 'recorded_surname', 'recorded_birth_date', 'recorded_birth_place',
+  'recorded_event_date', 'recorded_marriage_date', 'recorded',
 ] as const satisfies readonly (keyof DocumentFormValues)[];
+
+function byRole<T>(value: (role: RecordedRole) => T): Record<RecordedRole, T> {
+  return Object.fromEntries(RECORDED_ROLES.map((role) => [role, value(role)])) as Record<RecordedRole, T>;
+}
 
 function phaseValues(doc: Document | null): Record<Phase, PhaseValues> {
   return Object.fromEntries(PHASES.map((phase) => [phase, {
@@ -61,10 +66,9 @@ export function documentFormValues(
     issuing_authority: doc?.issuing_authority ?? '',
     issue_date: dateParts(doc?.issue_date),
     registration_date: dateParts(doc?.registration_date),
-    recorded_given_name: doc?.recorded_given_name ?? '',
-    recorded_surname: doc?.recorded_surname ?? '',
-    recorded_birth_date: dateParts(doc?.recorded_birth_date),
-    recorded_birth_place: doc?.recorded_birth_place ?? '',
+    recorded_event_date: dateParts(doc?.recorded_event_date),
+    recorded_marriage_date: dateParts(doc?.recorded_marriage_date),
+    recorded: byRole((role) => individualValues(doc?.recorded[role])),
     notes: doc?.notes ?? '',
     details_checked: doc?.details_checked ?? false,
     for_submission: doc?.for_submission ?? true,
@@ -87,10 +91,9 @@ export function documentInput(v: DocumentFormValues, isNew: boolean): DocumentIn
     issuing_authority: v.issuing_authority || null,
     issue_date: partialDate(v.issue_date),
     registration_date: partialDate(v.registration_date),
-    recorded_given_name: v.recorded_given_name || null,
-    recorded_surname: v.recorded_surname || null,
-    recorded_birth_date: partialDate(v.recorded_birth_date),
-    recorded_birth_place: v.recorded_birth_place || null,
+    recorded_event_date: partialDate(v.recorded_event_date),
+    recorded_marriage_date: partialDate(v.recorded_marriage_date),
+    recorded: byRole((role) => individualInput(v.recorded[role])),
     notes: v.notes || null,
     details_checked: v.details_checked,
     for_submission: v.for_submission,
@@ -107,5 +110,15 @@ export function documentInput(v: DocumentFormValues, isNew: boolean): DocumentIn
       }
     }
   }
+  return input;
+}
+
+/**
+ * The parts of a request body that differ from the saved document. Recorded
+ * individuals are compared one by one, so only those edited are sent.
+ */
+export function changedDocumentInput(before: DocumentInput, after: DocumentInput): DocumentInput {
+  const input = changedFields(before, after);
+  if (input.recorded) input.recorded = changedFields(before.recorded!, after.recorded!);
   return input;
 }

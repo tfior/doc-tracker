@@ -197,7 +197,7 @@ PersonRelationship is a bare join table with no soft-delete. Deletions are hard-
 ### LifeEvent
 A significant event in a person's life that may require one or more documents to prove. The event's subject (`person_id`) is the Person it belongs to. A divorce is recorded on the marriage event it ended, not as a separate event.
 
-A spouse is usually not a Person record: their details are stored as flat fields on the marriage event. When the case keeps records of the spouse's own, such as an ancestor on a ClaimLine's path or a candidate root ancestor, the spouse is a Person, and the marriage event links to them through `spouse_person_id`. There is then one marriage event and one set of Documents for the marriage, shown under both people. On those Documents the second spouse is recorded as a DocumentNamedPerson with role `spouse`, linked to their Person.
+A spouse is usually not a Person record: their details are stored as flat fields on the marriage event. When the case keeps records of the spouse's own, such as an ancestor on a ClaimLine's path or a candidate root ancestor, the spouse is a Person, and the marriage event links to them through `spouse_person_id`. There is then one marriage event and one set of Documents for the marriage, shown under both people. Those Documents hold recorded details for both spouses and for each spouse's parents.
 
 LifeEvent dates are working beliefs, not recorded facts, so they are qualified dates that can start approximate and be narrowed as documents arrive.
 
@@ -264,9 +264,9 @@ The `apostille` phase is labelled "Apostille / Legalization" in the UI. It also 
 ---
 
 ### Document
-A specific official record belonging to a Person, optionally grouped under a LifeEvent. `recorded_*` fields capture data exactly as recorded in the document, as shown on the current submission file, in the original document's original language only. Translations and apostilles do not contribute to recorded metadata. In the UI these fields sit under the heading "As recorded in document".
+A specific official record belonging to a Person, optionally grouped under a LifeEvent. Recorded details capture data exactly as recorded in the document, as shown on the current submission file, in the original document's original language only. Translations and apostilles do not contribute to recorded metadata. In the UI these fields sit under the heading "As recorded in document".
 
-`details_checked` is a user's attestation that they compared the recorded details against the scan: the `recorded_*` fields and the Document's DocumentNamedPerson entries. It is labelled "Details checked against scan" in the UI. It is set by a user, independently of phase statuses. When it is set, the system records who set it, when, and which submission file was current at the time; clearing it clears these too. A save that changes any `recorded_*` field clears it, unless the same save sets it, which records a new check.
+`details_checked` is a user's attestation that they compared the recorded details against the scan: all of the Document's recorded details. It is labelled "Details checked against scan" in the UI. It is set by a user, independently of phase statuses. When it is set, the system records who set it, when, and which submission file was current at the time; clearing it clears these too. A save that changes any recorded detail clears it, unless the same save sets it, which records a new check.
 
 Each of the four phases carries three things: its status, the date it entered that status, and an optional reference such as an order or case number.
 
@@ -300,11 +300,8 @@ A Document may be reassigned to a different LifeEvent within the same Case, incl
 | issuing_authority | text? | |
 | issue_date | partial date? | when this certified copy was issued; a full date allows the copy's age to be calculated |
 | registration_date | partial date? | when the event was entered in the register (may differ from the event date) |
-| recorded_given_name | text? | as recorded in the document, original language |
-| recorded_surname | text? | as recorded in the document, original language |
-| recorded_birth_date | partial date? | the Person's birth date as recorded in the document |
-| recorded_age | integer? | the Person's age as recorded in the document, for documents that give an age ("age at last birthday") instead of, or as well as, a birth date |
-| recorded_birth_place | text? | as recorded in the document |
+| recorded_event_date | partial date? | the date of the Document's own event, as recorded in the document |
+| recorded_marriage_date | partial date? | the date of the Person's marriage, when a document other than the marriage certificate gives one |
 | details_checked | boolean | default false; set by a user |
 | details_checked_at | timestamp? | |
 | details_checked_by | uuid? | FK → User |
@@ -317,27 +314,17 @@ A Document may be reassigned to a different LifeEvent within the same Case, incl
 
 ---
 
-### DocumentNamedPerson
-A person named in a Document other than its own subject, with what the document records about them: the parents on a birth certificate, the spouse and the couple's parents on a marriage certificate. The Document's own subject is described by the `recorded_*` fields on Document itself.
-
-An entry may be linked to a Person in the same Case when the named person is one. The link is what allows everything recorded about a Person, in their own documents and in documents that merely mention them, to be compared. It is optional because many named people (spouses, parents outside the line) are not Person records.
-
-Entries belong to their Document. They are edited in the document form under "Other people named in this document", saved with the Document, and deleted with it. They have no soft-delete.
+### RecordedIndividual
+What a Document records about one individual: its subject, the subject's parents and spouse and, on a shared marriage's Documents, the spouse's parents. An individual does not need to be a Person, and is not linked to one. Entries belong to their Document and are saved and deleted with it. They have no soft-delete.
 
 | Field | Type | Notes |
 |---|---|---|
-| id | uuid | |
 | document_id | uuid | FK → Document |
-| role | enum | father, mother, spouse, other; relative to the Document's subject |
-| role_label | text? | required when role is `other` (e.g. "bride's father") |
-| person_id | uuid? | FK → Person in the same Case; null when the named person is not in the case; set to null if that Person is permanently deleted |
-| recorded_given_name | text? | as recorded in the document, original language |
-| recorded_surname | text? | as recorded in the document, original language |
-| recorded_birth_date | partial date? | as recorded in the document |
-| recorded_age | integer? | as recorded in the document |
-| recorded_birth_place | text? | as recorded in the document |
-| created_at | timestamp | |
-| updated_at | timestamp | |
+| role | enum | subject, father, mother, spouse, spouse_father, spouse_mother; at most one of each per Document |
+| name | text? | as recorded, original language |
+| birth_date | partial date? | as recorded |
+| age | integer? | as recorded, instead of, or as well as, a birth date |
+| birth_place | text? | as recorded |
 
 ---
 
@@ -464,19 +451,21 @@ A **supporting** file is anything else worth keeping with the document, such as 
 
 56. A partial date may be a year, a year and month, or a full date. A less precise date is compatible with any more precise date that falls within it: `1890` is compatible with `1890-03-15`.
 57. Working dates are qualified dates. These are `LifeEvent.event_date`, `LifeEvent.spouse_birth_date`, and `LifeEvent.divorce_date`.
-58. Document dates (`issue_date`, `registration_date`, `recorded_birth_date`) are partial dates with no qualifier. They transcribe what the document says.
-59. A recorded age is stored as the number the document gives, never converted to a birth year. An age implies a twelve-month birth window that usually spans two calendar years. When the Document's LifeEvent has an exact full date, the UI shows that window next to the age: age 25 at an event on 1921-06-10 implies a birth between 1895-06-11 and 1896-06-10.
+58. Document dates (`issue_date`, `registration_date`, `recorded_event_date`, `recorded_marriage_date`, and each recorded birth date) are partial dates with no qualifier. They transcribe what the document says.
+59. A recorded age is stored as the number the document gives, never converted to a birth year. An age implies a twelve-month birth window that usually spans two calendar years. The window is counted from the Document's recorded event date or, when that is blank, its LifeEvent's date, and is given only when that is an exact full date: age 25 on 1921-06-10 implies a birth between 1895-06-11 and 1896-06-10.
 
 ### Recorded Details
 
-60. A Document's recorded details are its own `recorded_*` fields, which describe its subject, and its DocumentNamedPerson entries, which describe the other people it names. `details_checked` attests to all of them.
-61. A DocumentNamedPerson may be linked only to a Person in the same Case, and not to the Document's own subject.
-62. Everything recorded about a Person is the `recorded_*` fields of that Person's own Documents together with every DocumentNamedPerson entry linked to them, one row per mention, with the recorded name, the birth date or the age with its implied birth window, and the birth place. The Person's birth certificate is listed first and marked as the reference, since their other documents must agree with it. Rows are shown in groups, one per individual, so that what different documents record about the same individual can be compared even when that individual is not a Person. A group is headed by the Person's working name, or by the marriage's spouse name when the individual is not a Person; the heading is not compared. A Document appears on as many rows as the people it mentions. Two views show these groups:
-    - The person screen shows the Person's own group, then their parents (the father and mother entries on the Person's own Documents, and each parent's own rows when the parent is a Person), then their spouses and the other parent of their children (each marriage's spouse details, the spouse entries on the Person's own Documents, and the parent entries on their children's Documents that are not linked to the Person).
-    - The claim line view shows the path from the root ancestor down to the applicant: each Person on the path has their own group, followed by a group for the other parent of the next Person on the path, gathered as on the person screen. Other spouses are not shown. Each mention appears once, in the group of the individual it describes.
-
-    In both views the recorded details can be edited in place, each row saved on its own with its record's version. Derived values, such as a birth window, are not editable. Comparison is by eye; automatic discrepancy flagging is deferred post-MVP.
-63. Changes to a Document's DocumentNamedPerson entries are logged as part of that Document's `updated` ActivityLog entry.
+60. A Document's recorded details are its recorded event and marriage dates and its RecordedIndividual entries. `details_checked` attests to all of them.
+61. The spouse's parents are recorded only on a shared marriage's Documents. If the marriage stops being shared, they are kept but not shown.
+62. The comparison shows recorded details grouped by Person, one row per Document, for one ClaimLine or one Application; never the whole Case, or one Person alone, whose Documents need the context of the line.
+    - A ClaimLine shows everyone on its path, from the root ancestor down. An Application shows everyone on its applicants' pursued paths, each once, in packet order. Every Document of theirs is shown except those not needed; for an Application, only its own Documents.
+    - A row shows the recorded event date, then the Person's own details, then those of their father, mother and spouse, and any recorded marriage date. A shared marriage's Document is shown from the side of the Person whose group it is in.
+    - The Person's birth certificate comes first, then the others by the date of their event, undated last. The birth, marriage and death certificates are marked as the reference for the date of their own event, and the birth certificate for the Person's birth date.
+    - Above the rows, the details on the birth certificate of each parent and linked spouse who is a Person are shown.
+    - When the LifeEvent's date is missing or differs from the recorded one, it is shown, and the user can set it to the recorded date. This is not offered when the recorded date is only less precise.
+    - Recorded details, and `details_checked`, are edited in place, each row saved on its own with its Document's version. Derived values are not editable. Comparison is by eye.
+63. Changes to recorded details are logged as part of the Document's `updated` ActivityLog entry.
 
 ### Activity Log
 
@@ -488,7 +477,7 @@ A **supporting** file is anything else worth keeping with the document, such as 
 
 ### Soft-delete and Trash
 
-69. Case, Person, LifeEvent, Document, and ClaimLine have a `deleted_at` column. A null value means not trashed; a non-null value means trashed. Application, ApplicationSignOff, ClaimLineMember, PersonRelationship, DocumentNamedPerson, DocumentApplication, and FileAttachment have no soft-delete.
+69. Case, Person, LifeEvent, Document, and ClaimLine have a `deleted_at` column. A null value means not trashed; a non-null value means trashed. Application, ApplicationSignOff, ClaimLineMember, PersonRelationship, RecordedIndividual, DocumentApplication, and FileAttachment have no soft-delete.
 70. All read queries filter `WHERE deleted_at IS NULL`. Trashed entities are excluded from normal results and only appear in the trash view.
 71. Only directly-deleted entities appear in the trash. Children of a trashed entity are hidden implicitly — their own `deleted_at` remains null and they do not appear in the trash independently.
 72. A trashed entity and all its implicitly-hidden children are frozen: no edits, no reassignment, no new children may be added until the parent is restored.
@@ -515,12 +504,12 @@ A **supporting** file is anything else worth keeping with the document, such as 
 ## MoSCoW
 
 ### Must (MVP)
-- User, Case, ClaimLine, ClaimLineMember, Application, ApplicationApplicant, ApplicationSignOff, Person, PersonRelationship, LifeEvent, Document, DocumentNamedPerson, DocumentApplication, DocumentStatus, ActivityLog, CaseDeletionRecord
+- User, Case, ClaimLine, ClaimLineMember, Application, ApplicationApplicant, ApplicationSignOff, Person, PersonRelationship, LifeEvent, Document, RecordedIndividual, DocumentApplication, DocumentStatus, ActivityLog, CaseDeletionRecord
 - Multi-user authentication (shared access, all users see all data, no per-user permissions); session-based
 - Activity log data capture on all write operations, in the same transaction as the change (display deferred)
 - Record versions, so concurrent edits are refused rather than silently overwritten
 - Partial and qualified dates, and recorded ages
-- Other people named in a document, and a comparison of recorded details for each person and along each claim line, editable in place
+- Recorded details of a document's person, their parents and spouse, compared by claim line or application, and editable in place
 - Marriages between two people in a case (one shared marriage event)
 - Case statuses, archiving, and case notes
 - Claim lines as stored paths from root ancestor to applicant; one pursued line per applicant, all to the case's pursued root ancestor
@@ -550,6 +539,7 @@ A **supporting** file is anything else worth keeping with the document, such as 
 - Global person/document scope across cases
 - Second case type for eligibility workflow
 - Automatic discrepancy flagging across documents
+- People named in a document beyond its person, their parents and spouse
 - Name-only people: someone named on documents without records of their own, linked from every mention, so discrepancies about them can be flagged automatically
 - Presigned URL upload flow (if direct upload becomes a bottleneck)
 - User registration flow

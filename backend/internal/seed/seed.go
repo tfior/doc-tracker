@@ -268,6 +268,22 @@ func (b *builder) document(personID, eventID, docType, title string, f fields, p
 	b.do("PATCH", b.base+"/documents/"+r.ID, update, nil)
 }
 
+// who is what a document records about one individual. An empty text or an age
+// of 0 is left out.
+func who(name, birthDate string, age int, birthPlace string) fields {
+	f := fields{"name": name}
+	if birthDate != "" {
+		f["birth_date"] = birthDate
+	}
+	if age != 0 {
+		f["age"] = age
+	}
+	if birthPlace != "" {
+		f["birth_place"] = birthPlace
+	}
+	return f
+}
+
 func (b *builder) claimLine(applicantID, rootID, status, notes string) {
 	b.do("POST", b.base+"/claim-lines", fields{"applicant_person_id": applicantID, "root_person_id": rootID, "status": status, "notes": notes}, nil)
 }
@@ -343,45 +359,40 @@ func rossi(b *builder) {
 
 	b.document(giuseppe, b.vital(giuseppe, "birth"), "birth_certificate", "Italian Birth Certificate", with(checked, fields{
 		"issuing_authority": "Comune di Palermo", "issue_date": "2024-03-12", "registration_date": "1875-03-17",
-		"recorded_given_name": "Giuseppe", "recorded_surname": "Rossi",
-		"recorded_birth_date": "1875-03-15", "recorded_birth_place": "Palermo",
+		"recorded": fields{"subject": who("Giuseppe Rossi", "1875-03-15", 0, "Palermo")},
 	}), readyItaly)
 	b.document(giuseppe, gMarriage, "marriage_certificate", "Marriage Certificate", with(checked, fields{
-		"issuing_authority": "New York City Clerk", "recorded_given_name": "Giuseppe", "recorded_surname": "Rossi",
-		"recorded_birth_place": "Palermo, Italy",
+		"issuing_authority": "New York City Clerk", "recorded": fields{"subject": who("Giuseppe Rossi", "", 0, "Palermo, Italy")},
 	}), ready)
 	b.document(giuseppe, gNaturalization, "naturalization", "US Naturalization Certificate", fields{
 		"issuing_authority": "U.S. District Court, S.D.N.Y.", "issue_date": "1915-07-04",
-		"recorded_given_name": "Joseph", "recorded_surname": "Rossi", "recorded_birth_date": "1875-03-16",
-		"notes": "Records the name as Joseph and the birth date as 16 March 1875; the birth certificate says Giuseppe, 15 March.",
+		"recorded": fields{"subject": who("Joseph Rossi", "1875-03-16", 0, "")},
+		"notes":    "Records the name as Joseph and the birth date as 16 March 1875; the birth certificate says Giuseppe, 15 March.",
 	}, phases{"official_copy": "Complete", "amendment": "Not Required"})
 	b.document(giuseppe, b.vital(giuseppe, "death"), "death_certificate", "Death Certificate", nil, notStarted)
 
 	b.document(antonio, b.vital(antonio, "birth"), "birth_certificate", "US Birth Certificate", with(checked, fields{
 		"issuing_authority": "NYC Department of Health", "issue_date": "2024-02-20",
-		"recorded_given_name": "Antonio", "recorded_surname": "Rossi",
-		"recorded_birth_date": "1905-09-22", "recorded_birth_place": "New York",
+		"recorded": fields{"subject": who("Antonio Rossi", "1905-09-22", 0, "New York")},
 	}), ready)
 	b.document(antonio, aMarriage, "marriage_certificate", "Marriage Certificate", fields{
-		"recorded_given_name": "Antonio", "recorded_surname": "Rossi",
+		"recorded": fields{"subject": who("Antonio Rossi", "", 0, "")},
 	}, phases{"official_copy": "Complete", "amendment": "Not Required", "apostille": "Complete", "translation": "Ready for Review"})
 	b.document(antonio, b.vital(antonio, "death"), "death_certificate", "Death Certificate", fields{
-		"recorded_given_name": "Antonio", "recorded_surname": "Russo",
-		"notes": "Records the surname as Russo; an amendment may be needed.",
+		"recorded": fields{"subject": who("Antonio Russo", "", 0, "")},
+		"notes":    "Records the surname as Russo; an amendment may be needed.",
 	}, phases{"official_copy": "Complete", "amendment": "Researching"})
 
 	b.document(carlo, b.vital(carlo, "birth"), "birth_certificate", "US Birth Certificate", with(checked, fields{
 		"issuing_authority": "NYC Department of Health", "issue_date": "2024-02-20",
-		"recorded_given_name": "Carlo", "recorded_surname": "Rossi",
-		"recorded_birth_date": "1932-08-11", "recorded_birth_place": "Brooklyn",
+		"recorded": fields{"subject": who("Carlo Rossi", "1932-08-11", 0, "Brooklyn")},
 	}), phases{"official_copy": "Complete", "amendment": "Not Required", "apostille": "Sent"})
 	b.document(carlo, cMarriage, "marriage_certificate", "Marriage Certificate", nil, phases{"official_copy": "Requested"})
 	b.document(carlo, b.vital(carlo, "death"), "death_certificate", "Death Certificate", nil, notStarted)
 
 	b.document(sofia, b.vital(sofia, "birth"), "birth_certificate", "US Birth Certificate", with(checked, fields{
 		"issuing_authority": "NYC Department of Health", "issue_date": "2024-01-15",
-		"recorded_given_name": "Sofia", "recorded_surname": "Rossi",
-		"recorded_birth_date": "1962-03-08", "recorded_birth_place": "Queens",
+		"recorded": fields{"subject": who("Sofia Rossi", "1962-03-08", 0, "Queens")},
 	}), ready)
 	b.document(sofia, sMarriage, "marriage_certificate", "Marriage Certificate", nil, phases{"official_copy": "Researching"})
 
@@ -425,12 +436,21 @@ func esposito(b *builder) {
 
 	b.document(paolo, b.vital(paolo, "birth"), "birth_certificate", "Italian Birth Certificate", with(checked, fields{
 		"issuing_authority": "Comune di Napoli", "issue_date": "2024-05-06",
-		"recorded_given_name": "Paolo", "recorded_surname": "Esposito",
-		"recorded_birth_date": "1934-11-20", "recorded_birth_place": "Napoli",
+		"recorded_event_date": "1934-11-20",
+		"recorded": fields{
+			"subject": who("Paolo Esposito", "1934-11-20", 0, "Napoli"),
+			"father":  who("Gennaro Esposito", "", 31, "Napoli"), "mother": who("Concetta Russo", "", 27, "Napoli"),
+		},
 	}), readyItaly)
 	b.document(paolo, marriage, "marriage_certificate", "Italian Marriage Certificate", with(checked, fields{
 		"issuing_authority": "Comune di Napoli", "issue_date": "2024-05-06",
-		"recorded_given_name": "Paolo", "recorded_surname": "Esposito",
+		"recorded_event_date": "1959-08-15",
+		"recorded": fields{
+			"subject": who("Paolo Esposito", "", 24, "Napoli"),
+			"father":  who("Gennaro Esposito", "", 0, ""), "mother": who("Concetta Russo", "", 0, ""),
+			"spouse":        who("Lucia Bianchi", "", 21, "Avellino"),
+			"spouse_father": who("Carmine Bianchi", "", 0, ""), "spouse_mother": who("Rosa Grieco", "", 0, ""),
+		},
 	}), readyItaly)
 	b.document(paolo, pNaturalization, "naturalization", "Naturalization Record", fields{
 		"issuing_authority": "U.S. District Court, D. Mass.", "issue_date": "1961-04",
@@ -439,29 +459,47 @@ func esposito(b *builder) {
 
 	b.document(lucia, b.vital(lucia, "birth"), "birth_certificate", "Italian Birth Certificate", fields{
 		"issuing_authority":   "Comune di Avellino",
-		"recorded_given_name": "Lucia", "recorded_surname": "Bianchi",
-		"recorded_birth_date": "1938-05-02", "recorded_birth_place": "Avellino",
+		"recorded_event_date": "1938-05-02",
+		"recorded": fields{
+			"subject": who("Lucia Bianchi", "1938-05-02", 0, "Avellino"),
+			"father":  who("Carmine Bianchi", "", 35, "Avellino"), "mother": who("Rosa Greco", "", 29, "Avellino"),
+		},
 	}, phases{"official_copy": "Requested"})
 	b.document(lucia, lNaturalization, "naturalization", "US Naturalization Certificate", fields{
 		"issuing_authority": "U.S. District Court, D. Mass.", "issue_date": "1975-06-12",
-		"recorded_given_name": "Lucy", "recorded_surname": "Esposito", "recorded_birth_date": "1938-02-05",
+		"recorded_event_date": "1975-06-12", "recorded_marriage_date": "1959-08-16",
+		"recorded": fields{
+			"subject": who("Lucy Esposito", "1938-02-05", 0, ""), "spouse": who("Paul Esposito", "", 0, ""),
+		},
 		"notes": "Records the birth date as 5 February 1938; the birth certificate says 2 May 1938, likely a day–month swap.",
 	}, phases{"official_copy": "Complete", "amendment": "Required — Not Started"})
 
 	b.document(anna, b.vital(anna, "birth"), "birth_certificate", "US Birth Certificate", with(checked, fields{
 		"issuing_authority": "Massachusetts Registry of Vital Records", "issue_date": "2024-04-02",
-		"recorded_given_name": "Anna", "recorded_surname": "Esposito",
-		"recorded_birth_date": "1963-01-30", "recorded_birth_place": "Boston",
+		"recorded_event_date": "1963-01-30",
+		// Her mother was 24 by her own birth certificate, for the comparison to show.
+		"recorded": fields{
+			"subject": who("Anna Esposito", "1963-01-30", 0, "Boston"),
+			"father":  who("Paolo Esposito", "", 28, "Italy"), "mother": who("Lucia Bianchi", "", 25, "Italy"),
+		},
 	}), phases{"official_copy": "Complete", "amendment": "Not Required", "apostille": "Sent"})
 	b.document(anna, aMarriage, "marriage_certificate", "Marriage Certificate", fields{
-		"recorded_given_name": "Anna", "recorded_surname": "Espósito",
+		"recorded_event_date": "1988-10-08",
+		"recorded": fields{
+			"subject": who("Anna Espósito", "", 25, "Boston"),
+			"father":  who("Paolo Esposito", "", 0, "Italy"), "mother": who("Lucia Bianchi", "", 0, "Italy"),
+			"spouse": who("David Keller", "", 28, "Hartford"),
+		},
 		"notes": "Records the surname with an accent: Espósito.",
 	}, phases{"official_copy": "Complete", "amendment": "Researching"})
 
 	b.document(emily, b.vital(emily, "birth"), "birth_certificate", "US Birth Certificate", with(checked, fields{
 		"issuing_authority": "Massachusetts Registry of Vital Records", "issue_date": "2024-04-02",
-		"recorded_given_name": "Emily", "recorded_surname": "Keller",
-		"recorded_birth_date": "1991-04-17", "recorded_birth_place": "Cambridge",
+		"recorded_event_date": "1991-04-17",
+		"recorded": fields{
+			"subject": who("Emily Keller", "1991-04-17", 0, "Cambridge"),
+			"father":  who("David Keller", "", 30, "Hartford"), "mother": who("Anna Esposito", "", 28, "Boston"),
+		},
 	}), ready)
 
 	b.claimLine(emily, paolo, "ineligible",

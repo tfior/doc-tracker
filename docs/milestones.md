@@ -311,21 +311,24 @@ After this milestone, what every document records about a person can be compared
 
 ### Acceptance Criteria
 
-- Everything the documents record about a person can be compared side by side, on the person screen and along a whole claim line
+- What the documents record about each person, their parents and spouse can be compared for a claim line or an application
 - Recorded details can be corrected in the comparison itself, as in a spreadsheet
 
 ### Backend
 
-- [ ] `recorded_age` on documents, returned with the birth window it implies
-- [ ] DocumentNamedPerson, saved and logged with its document
-- [ ] The comparison for a person: their own group, birth certificate first as the reference, then their parents, their spouses, and their children's other parent
-- [ ] The comparison for a claim line: each person on the path from the root ancestor down, each followed by the other parent of the next person on it
+- [x] Recorded details for a document's subject, parents and spouse, and for both sides of a shared marriage
+- [x] Recorded event and marriage dates
+- [x] Recorded ages, returned with the birth window they imply
+- [x] Changing any recorded detail clears the details check
+- [ ] The comparison for a claim line or an application
 
 ### Frontend
 
-- [ ] Document form: "Other people named in this document"
-- [ ] The comparison table, shared by the person screen and the claim line view, with each group headed by its working name
-- [ ] Editing in the table: arrow keys between cells, Enter to edit and Esc to cancel; each row saved when it is left, with its version, and a conflict shown on that row only; a named person added to a document from the table
+- [x] Document form: recorded details for each individual
+- [ ] Comparison page, filtered by claim line or application
+- [ ] Editing in the table: arrow keys, Tab, typing, Enter and Esc; each row saved when it is left, with a conflict shown on that row only
+- [ ] Details check in the table
+- [ ] Set an event's date from the document's recorded date
 
 ---
 

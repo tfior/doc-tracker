@@ -15,7 +15,7 @@ Resources are nested under their owning case.
 /api/v1/cases/:caseId
 /api/v1/cases/:caseId/people
 /api/v1/cases/:caseId/people/:personId
-/api/v1/cases/:caseId/people/:personId/recorded-details
+/api/v1/cases/:caseId/comparison
 /api/v1/cases/:caseId/claim-lines
 /api/v1/cases/:caseId/claim-lines/:claimLineId
 /api/v1/cases/:caseId/applications
@@ -39,7 +39,7 @@ Resources are nested under their owning case.
 - Everything belonging to a case is nested under it. There is no per-case access control for MVP, but when it is added, one check at the case level will cover every child resource
 - Files and exports are case-scoped for the same reason. No file is addressable by its ID alone
 - `PersonRelationship` is managed through the people endpoints, not a separate route
-- `DocumentNamedPerson` entries are part of their Document, read and written with it, not a separate route
+- A Document's recorded individuals are part of it, in `recorded`, keyed by role. An individual sent replaces what was recorded about them; one sent as `null` is cleared; one left out is left alone
 - A ClaimLine's members are part of it, returned as `path`: the person IDs in order, from the root ancestor to the applicant. A ClaimLine is created with `applicant_person_id` and `root_person_id`. When more than one path exists between them, the request must also give `path`; without it, the request is refused with `409 path_required`, and the error's `paths` lists those available
 - An Application's applicants are part of the Application, read and written with it, not a separate route
 - A Document's `limited_to_application_ids` is part of it. An empty list means every Application that needs it
@@ -48,7 +48,7 @@ Resources are nested under their owning case.
 - `DocumentStatus` entries are workspace-global and not nested under a case
 - `GET /api/v1/document-statuses` accepts an optional `?phase=` query parameter to filter by phase (`official_copy`, `amendment`, `apostille`, `translation`, `any`). Omitting it returns all statuses.
 - `GET /api/v1/cases/:caseId/trash` lists the trashed entities within a case. `GET /api/v1/trash` lists trashed cases.
-- `GET /api/v1/cases/:caseId/people/:personId/recorded-details` returns everything recorded about a Person, one row per Document
+- `GET /api/v1/cases/:caseId/comparison` returns the comparison for exactly one of `?claim_line_id=` or `?application_id=`. Each individual on a row names the role it is saved under
 - `GET /api/v1/cases/:caseId/people/:personId/deletion-impact` and `GET /api/v1/cases/:caseId/life-events/:lifeEventId/deletion-impact` report what deleting the record would take with it, for the confirmation dialog. For a record not in the trash, the counts are what moves to the trash with it, leaving out records already there; for a record in the trash, they are everything a permanent delete would remove
 
 ### Actions
@@ -78,7 +78,7 @@ Archive and unarchive take no body and return the Case. Archiving an archived Ca
 
 ## Updates
 
-- **One way to update each entity.** `PATCH` on a resource accepts every field a user can change on it, including its parent and, for a Document, its four phase statuses and its DocumentNamedPerson entries. There are no single-purpose endpoints for changing one aspect of a resource.
+- **One way to update each entity.** `PATCH` on a resource accepts every field a user can change on it, including its parent and, for a Document, its four phase statuses and its recorded details. There are no single-purpose endpoints for changing one aspect of a resource.
 - **Partial.** Only fields present in the request body are changed. A field sent as `null` is cleared. A field that is absent is left alone.
 - **All or nothing.** A request is applied in one database transaction. If any part of it is invalid or fails, nothing is saved.
 - **One request per save.** A form's Save sends a single request. The frontend does not split a save across several requests.

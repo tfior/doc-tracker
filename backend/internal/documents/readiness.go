@@ -181,4 +181,5 @@ func (d *Document) derive(now time.Time) {
 	d.ApostilleDaysInStatus = wholeDays(d.ApostilleStatusSince, now)
 	d.TranslationDaysInStatus = wholeDays(d.TranslationStatusSince, now)
 	d.CopyAgeDays = copyAgeDays(d.IssueDate, now)
+	d.deriveBirthWindows()
 }

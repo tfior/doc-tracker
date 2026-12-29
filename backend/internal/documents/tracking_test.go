@@ -152,10 +152,12 @@ func TestDetailsChecked_ClearedWhenUnticked(t *testing.T) {
 }
 
 var recordedDetails = map[string]map[string]any{
-	"recorded_given_name":  {"from": "Giuseppe", "to": "Joseph"},
-	"recorded_surname":     {"from": "Rossi", "to": "Russo"},
-	"recorded_birth_date":  {"from": "1875-03-15", "to": "1875-03-16"},
-	"recorded_birth_place": {"from": "Palermo", "to": "Naples"},
+	"recorded_event_date":    {"from": "1902-06-10", "to": "1902-06-11"},
+	"recorded_marriage_date": {"from": "1902", "to": nil},
+	"recorded": {
+		"from": map[string]any{"subject": map[string]any{"name": "Giuseppe Rossi"}, "father": map[string]any{"name": "Antonio Rossi", "age": 30}},
+		"to":   map[string]any{"father": map[string]any{"name": "Antonio Rossi", "age": 31}},
+	},
 }
 
 func recordedFrom() map[string]any {
@@ -200,7 +202,7 @@ func TestDetailsChecked_RecheckedWithRecordedChange(t *testing.T) {
 	other := testhelpers.NewAppClient(t, env.db)
 
 	after := body(t, other.DoV("PATCH", docPath(caseID, d), map[string]any{
-		"recorded_given_name": "Joseph", "details_checked": true,
+		"recorded_event_date": "1903", "details_checked": true,
 	}), http.StatusOK)
 
 	assert.Equal(t, true, after["details_checked"])
@@ -219,7 +221,7 @@ func TestDetailsChecked_ClearingIsLogged(t *testing.T) {
 	env := newTestEnv(t)
 	caseID, d := env.newDocument(t, recordedFrom())
 
-	body(t, env.do("PATCH", docPath(caseID, d), map[string]any{"recorded_surname": "Russo"}), http.StatusOK)
+	body(t, env.do("PATCH", docPath(caseID, d), map[string]any{"recorded_event_date": "1903"}), http.StatusOK)
 
 	log := testhelpers.ActivityLog(t, env.db, caseID)
 	last := log[len(log)-1]

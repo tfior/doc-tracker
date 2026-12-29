@@ -49,20 +49,19 @@ func respondError(w http.ResponseWriter, r *http.Request, err error, notFound st
 
 // documentFields is the body shared by create and update.
 type documentFields struct {
-	LifeEventID        platform.NullString `json:"life_event_id"`
-	DocumentType       *string             `json:"document_type"`
-	Title              *string             `json:"title"`
-	IssuingAuthority   platform.NullString `json:"issuing_authority"`
-	IssueDate          platform.NullString `json:"issue_date"`
-	RegistrationDate   platform.NullString `json:"registration_date"`
-	RecordedGivenName  platform.NullString `json:"recorded_given_name"`
-	RecordedSurname    platform.NullString `json:"recorded_surname"`
-	RecordedBirthDate  platform.NullString `json:"recorded_birth_date"`
-	RecordedBirthPlace platform.NullString `json:"recorded_birth_place"`
-	Notes              platform.NullString `json:"notes"`
-	DetailsChecked     *bool               `json:"details_checked"`
-	ForSubmission      *bool               `json:"for_submission"`
-	LimitedTo          *[]string           `json:"limited_to_application_ids"`
+	LifeEventID          platform.NullString           `json:"life_event_id"`
+	DocumentType         *string                       `json:"document_type"`
+	Title                *string                       `json:"title"`
+	IssuingAuthority     platform.NullString           `json:"issuing_authority"`
+	IssueDate            platform.NullString           `json:"issue_date"`
+	RegistrationDate     platform.NullString           `json:"registration_date"`
+	RecordedEventDate    platform.NullString           `json:"recorded_event_date"`
+	RecordedMarriageDate platform.NullString           `json:"recorded_marriage_date"`
+	Recorded             map[string]*IndividualDetails `json:"recorded"`
+	Notes                platform.NullString           `json:"notes"`
+	DetailsChecked       *bool                         `json:"details_checked"`
+	ForSubmission        *bool                         `json:"for_submission"`
+	LimitedTo            *[]string                     `json:"limited_to_application_ids"`
 }
 
 func (f *documentFields) validate(v *platform.Validator) {
@@ -79,15 +78,16 @@ func (f *documentFields) validate(v *platform.Validator) {
 	}
 	v.PartialDate("issue_date", f.IssueDate)
 	v.PartialDate("registration_date", f.RegistrationDate)
-	v.PartialDate("recorded_birth_date", f.RecordedBirthDate)
+	v.PartialDate("recorded_event_date", f.RecordedEventDate)
+	v.PartialDate("recorded_marriage_date", f.RecordedMarriageDate)
+	validateRecorded(v, f.Recorded)
 }
 
 func (f *documentFields) input() UpdateDocumentInput {
 	return UpdateDocumentInput{
 		LifeEventID: f.LifeEventID, DocumentType: f.DocumentType, Title: f.Title,
 		IssuingAuthority: f.IssuingAuthority, IssueDate: f.IssueDate, RegistrationDate: f.RegistrationDate,
-		RecordedGivenName: f.RecordedGivenName, RecordedSurname: f.RecordedSurname,
-		RecordedBirthDate: f.RecordedBirthDate, RecordedBirthPlace: f.RecordedBirthPlace,
+		RecordedEventDate: f.RecordedEventDate, RecordedMarriageDate: f.RecordedMarriageDate, Recorded: f.Recorded,
 		Notes: f.Notes, DetailsChecked: f.DetailsChecked, ForSubmission: f.ForSubmission,
 		LimitedTo: f.LimitedTo,
 	}

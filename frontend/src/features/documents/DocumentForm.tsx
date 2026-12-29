@@ -5,7 +5,7 @@
 import { useState } from 'react';
 import { Stack, Group, TextInput, Select, MultiSelect, Checkbox, Divider } from '@mantine/core';
 import type { Application } from '../../api/applications';
-import type { DocumentStatus } from '../../api/documents';
+import type { Document, DocumentStatus, RecordedRole } from '../../api/documents';
 import { isEventOf, type LifeEvent } from '../../api/lifeevents';
 import type { Person } from '../../api/people';
 import PartialDateInput from '../../components/PartialDateInput';
@@ -13,9 +13,11 @@ import ErrorMessage from '../../components/ErrorMessage';
 import FormButtons from '../../components/FormButtons';
 import FormFields from '../../components/FormFields';
 import { RECORDED_FIELDS, type DocumentFormValues, type PhaseValues } from './documentFormValues';
+import RecordedIndividualFields from './RecordedIndividualFields';
+import { OWN_ROLES, RECORDED_ROLES } from './recorded';
 import { fieldErrors } from '../../lib/errors';
 import { formatQualifiedDate, formatTimestampDate, localDay } from '../../lib/dates';
-import { personOptions } from '../people/personName';
+import { personName, personOptions } from '../people/personName';
 import { eventTypeLabel } from '../life-events/options';
 import {
   DOC_TYPE_OPTIONS, PHASES, PHASE_LABELS, type Phase,
@@ -24,8 +26,7 @@ import {
 
 const SHOWN_FIELDS: string[] = [
   'person_id', 'life_event_id', 'document_type', 'title', 'issuing_authority', 'issue_date',
-  'registration_date', 'recorded_given_name', 'recorded_surname', 'recorded_birth_date',
-  'recorded_birth_place', 'notes', 'details_checked', 'for_submission', 'limited_to_application_ids',
+  'registration_date', 'recorded_event_date', 'recorded_marriage_date', 'notes', 'details_checked', 'for_submission', 'limited_to_application_ids',
   ...PHASES.flatMap((p) => [phaseStatusField(p), phaseSinceField(p), phaseReferenceField(p)]),
 ];
 
@@ -34,6 +35,8 @@ interface DocumentFormProps {
   /** Who checked the details, and when, as saved; null when unchecked or new. */
   checked: { by: string | null; at: string } | null;
   isNew: boolean;
+  /** The document as saved, for what the server derives from it; null when new. */
+  saved: Document | null;
   /** Shows the record without letting it be changed. */
   readOnly: boolean;
   people: Person[];
@@ -54,7 +57,7 @@ interface DocumentFormProps {
 }
 
 export default function DocumentForm({
-  initial, checked, isNew, readOnly, people, lifeEvents, statuses, applications, copies, hidePerson, hideLifeEvent,
+  initial, checked, isNew, saved, readOnly, people, lifeEvents, statuses, applications, copies, hidePerson, hideLifeEvent,
   saving, error, onSubmit, onCancel, onReload,
 }: DocumentFormProps) {
   const [values, setValues] = useState(initial);
@@ -121,6 +124,34 @@ export default function DocumentForm({
         label: `${eventTypeLabel(le.event_type)}${le.event_date ? ` — ${formatQualifiedDate(le.event_date)}` : ''}`,
       })),
   ];
+
+  // A marriage between two people in the case describes both sides, so each is
+  // named; any other document describes one person and those around them.
+  const event = lifeEvents.find((le) => le.id === values.life_event_id);
+  const shared = event?.spouse_person_id ? { spouse: personName(event.spouse_person_id, people) } : null;
+  const roles = shared ? RECORDED_ROLES : OWN_ROLES;
+  const subject = values.person_id ? personName(values.person_id, people) : 'Person';
+  const roleLabels: Record<RecordedRole, string> = {
+    subject,
+    father: shared ? `Father of ${subject}` : 'Father',
+    mother: shared ? `Mother of ${subject}` : 'Mother',
+    spouse: shared ? shared.spouse : 'Spouse',
+    spouse_father: `Father of ${shared?.spouse}`,
+    spouse_mother: `Mother of ${shared?.spouse}`,
+  };
+  // Anything typed for the spouse's parents is dropped once the document is no
+  // longer under a shared marriage, since the fields are not on show.
+  function submit() {
+    const { spouse_father, spouse_mother } = initial.recorded;
+    onSubmit(shared ? values : { ...values, recorded: { ...values.recorded, spouse_father, spouse_mother } });
+  }
+  // On a marriage certificate the event date is the marriage date. A marriage
+  // date already recorded stays on show, so it can be seen and cleared.
+  const showMarriageDate = values.document_type !== 'marriage_certificate'
+    || initial.recorded_marriage_date.year !== '' || values.recorded_marriage_date.year !== '';
+  // The saved birth windows stand only while the dates they count from do.
+  const sameDates = values.life_event_id === initial.life_event_id
+    && JSON.stringify(values.recorded_event_date) === JSON.stringify(initial.recorded_event_date);
 
   return (
     <Stack>
@@ -189,32 +220,34 @@ export default function DocumentForm({
         </Group>
 
         <Divider label="As recorded in document" labelPosition="left" />
-        <Group grow align="flex-start">
-          <TextInput
-            label="Recorded Given Name"
-            value={values.recorded_given_name}
-            onChange={(e) => setRecorded('recorded_given_name', e.currentTarget.value)}
-            error={errors.recorded_given_name}
+        <Group align="flex-start">
+          <PartialDateInput
+            label="Event Date"
+            value={values.recorded_event_date}
+            onChange={(v) => setRecorded('recorded_event_date', v)}
+            error={errors.recorded_event_date}
           />
-          <TextInput
-            label="Recorded Surname"
-            value={values.recorded_surname}
-            onChange={(e) => setRecorded('recorded_surname', e.currentTarget.value)}
-            error={errors.recorded_surname}
-          />
+          {showMarriageDate && (
+            <PartialDateInput
+              label="Date of Marriage"
+              value={values.recorded_marriage_date}
+              onChange={(v) => setRecorded('recorded_marriage_date', v)}
+              error={errors.recorded_marriage_date}
+            />
+          )}
         </Group>
-        <PartialDateInput
-          label="Recorded Birth Date"
-          value={values.recorded_birth_date}
-          onChange={(v) => setRecorded('recorded_birth_date', v)}
-          error={errors.recorded_birth_date}
-        />
-        <TextInput
-          label="Recorded Birth Place"
-          value={values.recorded_birth_place}
-          onChange={(e) => setRecorded('recorded_birth_place', e.currentTarget.value)}
-          error={errors.recorded_birth_place}
-        />
+        {roles.map((role) => (
+          <RecordedIndividualFields
+            key={role}
+            role={role}
+            label={roleLabels[role]}
+            value={values.recorded[role]}
+            onChange={(v) => setRecorded('recorded', { ...values.recorded, [role]: v })}
+            birthWindow={sameDates && values.recorded[role].age === initial.recorded[role].age
+              ? saved?.recorded[role]?.birth_window ?? null : null}
+            errors={errors}
+          />
+        ))}
 
         {!isNew && (
           <>
@@ -285,7 +318,7 @@ export default function DocumentForm({
       </FormFields>
       <ErrorMessage
         error={error}
-        shownFields={SHOWN_FIELDS.filter((f) =>
+        shownFields={[...SHOWN_FIELDS, ...roles.map((role) => `recorded.${role}`)].filter((f) =>
           !(hidePerson && f === 'person_id') && !(hideLifeEvent && f === 'life_event_id')
           && !(applications.length === 0 && f === 'limited_to_application_ids'))}
         onReload={onReload}
@@ -294,7 +327,7 @@ export default function DocumentForm({
         readOnly={readOnly}
         saving={saving}
         submitLabel={isNew ? 'Add Document' : 'Save'}
-        onSubmit={() => onSubmit(values)}
+        onSubmit={submit}
         onCancel={onCancel}
       />
     </Stack>

@@ -242,6 +242,9 @@ func (s *Service) CreateDocument(ctx context.Context, caseID, personID, docType,
 		if d, err = s.store.Get(ctx, caseID, d.ID); err != nil {
 			return err
 		}
+		if err := checkSpouseParents(input, d); err != nil {
+			return err
+		}
 		if err := s.derive(ctx, caseID, d); err != nil {
 			return err
 		}
@@ -304,6 +307,9 @@ func (s *Service) UpdateDocument(ctx context.Context, caseID, docID string, inpu
 			return err
 		}
 		if d, err = s.store.Get(ctx, caseID, docID); err != nil {
+			return err
+		}
+		if err := checkSpouseParents(input, d); err != nil {
 			return err
 		}
 		if err := s.derive(ctx, caseID, d); err != nil {
@@ -375,22 +381,50 @@ func (s *Service) LockEventDocuments(ctx context.Context, caseID, eventID string
 }
 
 // MoveEventDocuments gives every document under a life event the event's new
-// person. Called by the lifeevents module inside its own unit of work.
-func (s *Service) MoveEventDocuments(ctx context.Context, caseID, eventID, personID string) error {
+// person. When that is the marriage's other spouse, toSpouse is true, and what
+// each document records about the two sides changes places with them. The
+// details check stands, since nothing recorded has changed. Called by the
+// lifeevents module inside its own unit of work.
+func (s *Service) MoveEventDocuments(ctx context.Context, caseID, eventID, personID string, toSpouse bool) error {
 	return platform.WithTx(ctx, s.db, func(ctx context.Context) error {
 		moved, err := s.store.MoveEventDocuments(ctx, caseID, eventID, personID)
 		if err != nil {
 			return err
 		}
 		for _, m := range moved {
-			if err := s.rec.Named(ctx, caseID, "updated", m.ID, m.Title, []activitylog.FieldChange{
-				{Field: "person_id", From: m.FromPersonID, To: personID},
-			}); err != nil {
+			before := activitylog.Fields{"person_id": m.FromPersonID}
+			after := activitylog.Fields{"person_id": personID}
+			if toSpouse {
+				if err := s.switchSides(ctx, m.ID, before, after); err != nil {
+					return err
+				}
+			}
+			if err := s.rec.Named(ctx, caseID, "updated", m.ID, m.Title, activitylog.Diff(before, after)); err != nil {
 				return err
 			}
 		}
 		return nil
 	})
+}
+
+// switchSides makes a document's spouse its subject and its subject the
+// spouse, with their parents, adding the details to the fields to be logged.
+func (s *Service) switchSides(ctx context.Context, docID string, before, after activitylog.Fields) error {
+	recorded, err := s.store.Recorded(ctx, docID)
+	if err != nil {
+		return err
+	}
+	switched := recorded.fromOtherSide()
+	recorded.logFields(before)
+	switched.logFields(after)
+	details := map[string]*IndividualDetails{}
+	for role, individual := range switched {
+		details[role] = nil
+		if individual != nil {
+			details[role] = &individual.IndividualDetails
+		}
+	}
+	return s.store.SaveRecorded(ctx, docID, details)
 }
 
 // Restore takes a document out of the trash. Called by the trash module.
