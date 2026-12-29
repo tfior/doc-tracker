@@ -12,21 +12,22 @@ import (
 )
 
 type UpdateDocumentInput struct {
-	Version            int     // the version the change is based on; unused on create
-	PersonID           *string // update only; on create the person is a separate argument
-	LifeEventID        platform.NullString
-	Title              *string
-	DocumentType       *string
-	IssuingAuthority   platform.NullString
-	IssueDate          platform.NullString
-	RegistrationDate   platform.NullString
-	RecordedGivenName  platform.NullString
-	RecordedSurname    platform.NullString
-	RecordedBirthDate  platform.NullString
-	RecordedBirthPlace platform.NullString
-	Notes              platform.NullString
-	DetailsChecked     *bool
-	ForSubmission      *bool
+	Version              int     // the version the change is based on; unused on create
+	PersonID             *string // update only; on create the person is a separate argument
+	LifeEventID          platform.NullString
+	Title                *string
+	DocumentType         *string
+	IssuingAuthority     platform.NullString
+	IssueDate            platform.NullString
+	RegistrationDate     platform.NullString
+	RecordedEventDate    platform.NullString
+	RecordedMarriageDate platform.NullString
+	// Recorded holds the individuals to change, by role. Each replaces what was
+	// recorded about them; nil clears it. A role left out is left alone.
+	Recorded       map[string]*IndividualDetails
+	Notes          platform.NullString
+	DetailsChecked *bool
+	ForSubmission  *bool
 	// LimitedTo, when given, is the complete list of applications the document
 	// is for; empty means every one that needs it.
 	LimitedTo *[]string
@@ -80,24 +81,23 @@ type DocumentStatus struct {
 }
 
 type Document struct {
-	ID                 string     `json:"id"`
-	CaseID             string     `json:"case_id"`
-	PersonID           string     `json:"person_id"`
-	LifeEventID        *string    `json:"life_event_id"`
-	DocumentType       string     `json:"document_type"`
-	Title              string     `json:"title"`
-	IssuingAuthority   *string    `json:"issuing_authority"`
-	IssueDate          *string    `json:"issue_date"`
-	RegistrationDate   *string    `json:"registration_date"`
-	RecordedGivenName  *string    `json:"recorded_given_name"`
-	RecordedSurname    *string    `json:"recorded_surname"`
-	RecordedBirthDate  *string    `json:"recorded_birth_date"`
-	RecordedBirthPlace *string    `json:"recorded_birth_place"`
-	DetailsChecked     bool       `json:"details_checked"`
-	DetailsCheckedAt   *time.Time `json:"details_checked_at"`
-	DetailsCheckedBy   *UserRef   `json:"details_checked_by"`
-	ForSubmission      bool       `json:"for_submission"`
-	Notes              *string    `json:"notes"`
+	ID                   string     `json:"id"`
+	CaseID               string     `json:"case_id"`
+	PersonID             string     `json:"person_id"`
+	LifeEventID          *string    `json:"life_event_id"`
+	DocumentType         string     `json:"document_type"`
+	Title                string     `json:"title"`
+	IssuingAuthority     *string    `json:"issuing_authority"`
+	IssueDate            *string    `json:"issue_date"`
+	RegistrationDate     *string    `json:"registration_date"`
+	RecordedEventDate    *string    `json:"recorded_event_date"`
+	RecordedMarriageDate *string    `json:"recorded_marriage_date"`
+	Recorded             Recorded   `json:"recorded"`
+	DetailsChecked       bool       `json:"details_checked"`
+	DetailsCheckedAt     *time.Time `json:"details_checked_at"`
+	DetailsCheckedBy     *UserRef   `json:"details_checked_by"`
+	ForSubmission        bool       `json:"for_submission"`
+	Notes                *string    `json:"notes"`
 
 	OfficialCopyStatus      PhaseStatus `json:"official_copy_status"`
 	OfficialCopyStatusSince time.Time   `json:"official_copy_status_since"`
@@ -134,6 +134,10 @@ type Document struct {
 	// officialCopyKey is the system key of the official copy status, read so
 	// that derive can tell whether the document is needed.
 	officialCopyKey string
+	// exactEventDate is its life event's date when that is exact, or empty.
+	exactEventDate string
+	// sharedMarriage is true under a marriage between two people in the case.
+	sharedMarriage bool
 }
 
 // MovedDocument identifies a document whose person changed because its life
@@ -163,25 +167,6 @@ type LimitChange struct {
 	From, To  []string
 }
 
-// changesRecordedDetails reports whether a save would change any recorded
-// detail of d. Sending a detail's current value is not a change.
-func (in *UpdateDocumentInput) changesRecordedDetails(d *Document) bool {
-	for _, f := range []struct {
-		sent platform.NullString
-		was  *string
-	}{
-		{in.RecordedGivenName, d.RecordedGivenName},
-		{in.RecordedSurname, d.RecordedSurname},
-		{in.RecordedBirthDate, d.RecordedBirthDate},
-		{in.RecordedBirthPlace, d.RecordedBirthPlace},
-	} {
-		if f.sent.Set && (f.sent.Valid != (f.was != nil) || (f.sent.Valid && f.sent.Value != *f.was)) {
-			return true
-		}
-	}
-	return false
-}
-
 // checkedByID logs who checked a document's details, so a new check by
 // someone else is logged even though the document stays checked.
 func checkedByID(u *UserRef) any {
@@ -195,7 +180,7 @@ func checkedByID(u *UserRef) any {
 // statuses are logged by label, which is what a reader needs.
 func (d *Document) logFields() activitylog.Fields {
 	since := func(t time.Time) string { return t.UTC().Format(time.RFC3339Nano) }
-	return activitylog.Fields{
+	fields := activitylog.Fields{
 		"person_id":                  d.PersonID,
 		"life_event_id":              activitylog.Value(d.LifeEventID),
 		"document_type":              d.DocumentType,
@@ -203,10 +188,8 @@ func (d *Document) logFields() activitylog.Fields {
 		"issuing_authority":          activitylog.Value(d.IssuingAuthority),
 		"issue_date":                 activitylog.Value(d.IssueDate),
 		"registration_date":          activitylog.Value(d.RegistrationDate),
-		"recorded_given_name":        activitylog.Value(d.RecordedGivenName),
-		"recorded_surname":           activitylog.Value(d.RecordedSurname),
-		"recorded_birth_date":        activitylog.Value(d.RecordedBirthDate),
-		"recorded_birth_place":       activitylog.Value(d.RecordedBirthPlace),
+		"recorded_event_date":        activitylog.Value(d.RecordedEventDate),
+		"recorded_marriage_date":     activitylog.Value(d.RecordedMarriageDate),
 		"notes":                      activitylog.Value(d.Notes),
 		"details_checked":            d.DetailsChecked,
 		"details_checked_by":         checkedByID(d.DetailsCheckedBy),
@@ -226,4 +209,6 @@ func (d *Document) logFields() activitylog.Fields {
 		"translation_status_since":   since(d.TranslationStatusSince),
 		"translation_reference":      activitylog.Value(d.TranslationReference),
 	}
+	d.Recorded.logFields(fields)
+	return fields
 }

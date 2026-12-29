@@ -7,6 +7,7 @@ package documents
 import (
 	"context"
 	"database/sql"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"time"
@@ -43,6 +44,8 @@ type Store interface {
 	PacketDocuments(ctx context.Context, caseID string) ([]PacketDocument, error)
 	SetLimit(ctx context.Context, caseID, docID string, applicationIDs []string) error
 	RemoveApplication(ctx context.Context, caseID, applicationID string) ([]LimitChange, error)
+	Recorded(ctx context.Context, docID string) (Recorded, error)
+	SaveRecorded(ctx context.Context, docID string, recorded map[string]*IndividualDetails) error
 }
 
 type store struct {
@@ -53,6 +56,12 @@ func NewStore(db *sql.DB) Store {
 	return &store{db: db}
 }
 
+// selectRecorded reads one document's recorded individuals as JSON.
+const selectRecorded = `
+	SELECT json_object_agg(r.role, json_build_object(
+			'name', r.name, 'birth_date', r.birth_date, 'age', r.age, 'birth_place', r.birth_place))
+		 FROM recorded_individuals r WHERE r.document_id = $1`
+
 // selectDocuments reads documents in the order scanDocument expects, with each
 // phase's status and the name of the user who checked the details.
 const selectDocuments = `
@@ -60,8 +69,11 @@ const selectDocuments = `
 		d.id::text, d.case_id::text, d.person_id::text, d.life_event_id::text,
 		d.document_type::text, d.title,
 		d.issuing_authority, d.issue_date,
-		d.registration_date, d.recorded_given_name, d.recorded_surname,
-		d.recorded_birth_date, d.recorded_birth_place,
+		d.registration_date, d.recorded_event_date, d.recorded_marriage_date,
+		(SELECT json_object_agg(r.role, json_build_object(
+			'name', r.name, 'birth_date', r.birth_date, 'age', r.age, 'birth_place', r.birth_place))
+		 FROM recorded_individuals r WHERE r.document_id = d.id),
+		CASE WHEN le.event_date_qualifier = 'exact' THEN le.event_date ELSE '' END, le.spouse_person_id IS NOT NULL,
 		d.details_checked, d.details_checked_at, u.id::text, u.first_name || ' ' || u.last_name,
 		d.for_submission, d.notes,
 		oc.id::text, oc.label, oc.phase::text, oc.progress_bucket::text, oc.system_key, d.official_copy_status_since, d.official_copy_reference,
@@ -75,7 +87,8 @@ const selectDocuments = `
 	JOIN document_statuses am ON am.id = d.amendment_status_id
 	JOIN document_statuses ap ON ap.id = d.apostille_status_id
 	JOIN document_statuses tr ON tr.id = d.translation_status_id
-	LEFT JOIN users u ON u.id = d.details_checked_by`
+	LEFT JOIN users u ON u.id = d.details_checked_by
+	LEFT JOIN life_events le ON le.id = d.life_event_id`
 
 func (s *store) ListDocuments(ctx context.Context, caseID string) ([]Document, error) {
 	rows, err := platform.Conn(ctx, s.db).QueryContext(ctx, selectDocuments+`
@@ -160,17 +173,16 @@ func (s *store) CreateDocument(ctx context.Context, caseID, personID, docType, t
 			 official_copy_status_id, amendment_status_id, apostille_status_id, translation_status_id,
 			 document_type, title,
 			 issuing_authority, issue_date,
-			 registration_date, recorded_given_name, recorded_surname,
-			 recorded_birth_date, recorded_birth_place, notes,
+			 registration_date, recorded_event_date, recorded_marriage_date, notes,
 			 for_submission, details_checked, details_checked_at, details_checked_by)
 		VALUES ($1, $2, $3::uuid,
 			$4, $5, $6, $7,
 			$8::document_type, $9,
 			$10, $11,
 			$12, $13, $14,
-			$15, $16, $17,
-			COALESCE($18::boolean, TRUE), $19 <> '',
-			CASE WHEN $19 <> '' THEN NOW() END, NULLIF($19, '')::uuid)
+			$15,
+			COALESCE($16::boolean, TRUE), $17 <> '',
+			CASE WHEN $17 <> '' THEN NOW() END, NULLIF($17, '')::uuid)
 		RETURNING id::text`,
 		caseID, personID, lifeEventID,
 		defaults["official_copy"], defaults["amendment"], defaults["apostille"], defaults["translation"],
@@ -178,15 +190,16 @@ func (s *store) CreateDocument(ctx context.Context, caseID, personID, docType, t
 		nullToSQL(input.IssuingAuthority),
 		nullToSQL(input.IssueDate),
 		nullToSQL(input.RegistrationDate),
-		nullToSQL(input.RecordedGivenName),
-		nullToSQL(input.RecordedSurname),
-		nullToSQL(input.RecordedBirthDate),
-		nullToSQL(input.RecordedBirthPlace),
+		nullToSQL(input.RecordedEventDate),
+		nullToSQL(input.RecordedMarriageDate),
 		nullToSQL(input.Notes),
 		input.ForSubmission, checkedBy,
 	).Scan(&docID)
 	if err != nil {
 		return nil, fmt.Errorf("insert document: %w", err)
+	}
+	if err := s.SaveRecorded(ctx, docID, input.Recorded); err != nil {
+		return nil, err
 	}
 
 	return s.getDocument(ctx, caseID, docID)
@@ -203,33 +216,31 @@ func (s *store) UpdateDocument(ctx context.Context, caseID, docID string, input 
 			issuing_authority    = CASE WHEN $5  THEN $6         ELSE issuing_authority    END,
 			issue_date           = CASE WHEN $7  THEN $8         ELSE issue_date           END,
 			registration_date    = CASE WHEN $9  THEN $10        ELSE registration_date    END,
-			recorded_given_name  = CASE WHEN $11 THEN $12        ELSE recorded_given_name  END,
-			recorded_surname     = CASE WHEN $13 THEN $14        ELSE recorded_surname     END,
-			recorded_birth_date  = CASE WHEN $15 THEN $16        ELSE recorded_birth_date  END,
-			recorded_birth_place = CASE WHEN $17 THEN $18        ELSE recorded_birth_place END,
-			notes                = CASE WHEN $19 THEN $20        ELSE notes                END,
-			details_checked      = CASE $21::int WHEN 1 THEN TRUE WHEN 2 THEN FALSE ELSE details_checked END,
-			details_checked_at   = CASE $21::int WHEN 1 THEN NOW() WHEN 2 THEN NULL ELSE details_checked_at END,
-			details_checked_by   = CASE $21::int WHEN 1 THEN $22::uuid WHEN 2 THEN NULL ELSE details_checked_by END,
-			person_id            = COALESCE($23::uuid, person_id),
-			life_event_id        = CASE WHEN $24 THEN $25::uuid  ELSE life_event_id        END,
-			official_copy_status_id = COALESCE($26::uuid, official_copy_status_id),
-			amendment_status_id     = COALESCE($27::uuid, amendment_status_id),
-			apostille_status_id     = COALESCE($28::uuid, apostille_status_id),
-			translation_status_id   = COALESCE($29::uuid, translation_status_id),
-			official_copy_status_since = CASE WHEN $30::timestamptz IS NOT NULL THEN $30
-				WHEN $26::uuid <> official_copy_status_id THEN NOW() ELSE official_copy_status_since END,
-			amendment_status_since     = CASE WHEN $31::timestamptz IS NOT NULL THEN $31
-				WHEN $27::uuid <> amendment_status_id     THEN NOW() ELSE amendment_status_since END,
-			apostille_status_since     = CASE WHEN $32::timestamptz IS NOT NULL THEN $32
-				WHEN $28::uuid <> apostille_status_id     THEN NOW() ELSE apostille_status_since END,
-			translation_status_since   = CASE WHEN $33::timestamptz IS NOT NULL THEN $33
-				WHEN $29::uuid <> translation_status_id   THEN NOW() ELSE translation_status_since END,
-			official_copy_reference = CASE WHEN $34 THEN $35 ELSE official_copy_reference END,
-			amendment_reference     = CASE WHEN $36 THEN $37 ELSE amendment_reference     END,
-			apostille_reference     = CASE WHEN $38 THEN $39 ELSE apostille_reference     END,
-			translation_reference   = CASE WHEN $40 THEN $41 ELSE translation_reference   END,
-			for_submission          = COALESCE($42::boolean, for_submission),
+			recorded_event_date    = CASE WHEN $11 THEN $12      ELSE recorded_event_date    END,
+			recorded_marriage_date = CASE WHEN $13 THEN $14      ELSE recorded_marriage_date END,
+			notes                = CASE WHEN $15 THEN $16        ELSE notes                END,
+			details_checked      = CASE $17::int WHEN 1 THEN TRUE WHEN 2 THEN FALSE ELSE details_checked END,
+			details_checked_at   = CASE $17::int WHEN 1 THEN NOW() WHEN 2 THEN NULL ELSE details_checked_at END,
+			details_checked_by   = CASE $17::int WHEN 1 THEN $18::uuid WHEN 2 THEN NULL ELSE details_checked_by END,
+			person_id            = COALESCE($19::uuid, person_id),
+			life_event_id        = CASE WHEN $20 THEN $21::uuid  ELSE life_event_id        END,
+			official_copy_status_id = COALESCE($22::uuid, official_copy_status_id),
+			amendment_status_id     = COALESCE($23::uuid, amendment_status_id),
+			apostille_status_id     = COALESCE($24::uuid, apostille_status_id),
+			translation_status_id   = COALESCE($25::uuid, translation_status_id),
+			official_copy_status_since = CASE WHEN $26::timestamptz IS NOT NULL THEN $26
+				WHEN $22::uuid <> official_copy_status_id THEN NOW() ELSE official_copy_status_since END,
+			amendment_status_since     = CASE WHEN $27::timestamptz IS NOT NULL THEN $27
+				WHEN $23::uuid <> amendment_status_id     THEN NOW() ELSE amendment_status_since END,
+			apostille_status_since     = CASE WHEN $28::timestamptz IS NOT NULL THEN $28
+				WHEN $24::uuid <> apostille_status_id     THEN NOW() ELSE apostille_status_since END,
+			translation_status_since   = CASE WHEN $29::timestamptz IS NOT NULL THEN $29
+				WHEN $25::uuid <> translation_status_id   THEN NOW() ELSE translation_status_since END,
+			official_copy_reference = CASE WHEN $30 THEN $31 ELSE official_copy_reference END,
+			amendment_reference     = CASE WHEN $32 THEN $33 ELSE amendment_reference     END,
+			apostille_reference     = CASE WHEN $34 THEN $35 ELSE apostille_reference     END,
+			translation_reference   = CASE WHEN $36 THEN $37 ELSE translation_reference   END,
+			for_submission          = COALESCE($38::boolean, for_submission),
 			updated_at = NOW(), version = version + 1
 		WHERE id = $1 AND case_id = $2 AND deleted_at IS NULL`,
 		docID, caseID,
@@ -238,10 +249,8 @@ func (s *store) UpdateDocument(ctx context.Context, caseID, docID string, input 
 		input.IssuingAuthority.Set, nullToSQL(input.IssuingAuthority),
 		input.IssueDate.Set, nullToSQL(input.IssueDate),
 		input.RegistrationDate.Set, nullToSQL(input.RegistrationDate),
-		input.RecordedGivenName.Set, nullToSQL(input.RecordedGivenName),
-		input.RecordedSurname.Set, nullToSQL(input.RecordedSurname),
-		input.RecordedBirthDate.Set, nullToSQL(input.RecordedBirthDate),
-		input.RecordedBirthPlace.Set, nullToSQL(input.RecordedBirthPlace),
+		input.RecordedEventDate.Set, nullToSQL(input.RecordedEventDate),
+		input.RecordedMarriageDate.Set, nullToSQL(input.RecordedMarriageDate),
 		input.Notes.Set, nullToSQL(input.Notes),
 		int(check), sql.NullString{String: userID, Valid: check == checkSet},
 		input.PersonID,
@@ -264,8 +273,59 @@ func (s *store) UpdateDocument(ctx context.Context, caseID, docID string, input 
 	if n == 0 {
 		return nil, ErrNotFound
 	}
+	if err := s.SaveRecorded(ctx, docID, input.Recorded); err != nil {
+		return nil, err
+	}
 
 	return s.getDocument(ctx, caseID, docID)
+}
+
+// SaveRecorded replaces what a document records about each individual given;
+// nil clears one, and a role left out is left alone.
+func (s *store) SaveRecorded(ctx context.Context, docID string, recorded map[string]*IndividualDetails) error {
+	conn := platform.Conn(ctx, s.db)
+	for role, d := range recorded {
+		if _, err := conn.ExecContext(ctx,
+			`DELETE FROM recorded_individuals WHERE document_id = $1 AND role = $2::recorded_role`, docID, role); err != nil {
+			return fmt.Errorf("clear recorded %s: %w", role, err)
+		}
+		if d == nil {
+			continue
+		}
+		if _, err := conn.ExecContext(ctx, `
+			INSERT INTO recorded_individuals (document_id, role, name, birth_date, age, birth_place)
+			VALUES ($1, $2::recorded_role, $3, $4, $5, $6)`,
+			docID, role, d.Name, d.BirthDate, d.Age, d.BirthPlace); err != nil {
+			return fmt.Errorf("save recorded %s: %w", role, err)
+		}
+	}
+	return nil
+}
+
+// Recorded returns what a document records about each individual, whether or
+// not the document is in the trash.
+func (s *store) Recorded(ctx context.Context, docID string) (Recorded, error) {
+	var raw []byte
+	err := platform.Conn(ctx, s.db).QueryRowContext(ctx, selectRecorded, docID).Scan(&raw)
+	if err != nil {
+		return nil, fmt.Errorf("get recorded individuals: %w", err)
+	}
+	return parseRecorded(raw)
+}
+
+// parseRecorded reads individuals from the JSON the queries build.
+func parseRecorded(raw []byte) (Recorded, error) {
+	r := Recorded{}
+	for _, role := range recordedRoles {
+		r[role] = nil
+	}
+	if raw == nil {
+		return r, nil
+	}
+	if err := json.Unmarshal(raw, &r); err != nil {
+		return nil, fmt.Errorf("read recorded individuals: %w", err)
+	}
+	return r, nil
 }
 
 func (s *store) DeleteDocument(ctx context.Context, caseID, docID string) error {
@@ -332,8 +392,8 @@ func (s *store) phaseDefaults(ctx context.Context) (map[string]string, error) {
 func scanDocument(scan func(...any) error) (*Document, error) {
 	var d Document
 	var lifeEventID, issuingAuthority, issueDate sql.NullString
-	var registrationDate, recordedGivenName, recordedSurname sql.NullString
-	var recordedBirthDate, recordedBirthPlace, notes sql.NullString
+	var registrationDate, recordedEventDate, recordedMarriageDate, notes sql.NullString
+	var recorded []byte
 	var checkedAt sql.NullTime
 	var checkedByID, checkedByName sql.NullString
 	var ocRef, amRef, apRef, trRef sql.NullString
@@ -343,8 +403,8 @@ func scanDocument(scan func(...any) error) (*Document, error) {
 		&d.ID, &d.CaseID, &d.PersonID, &lifeEventID,
 		&d.DocumentType, &d.Title,
 		&issuingAuthority, &issueDate,
-		&registrationDate, &recordedGivenName, &recordedSurname,
-		&recordedBirthDate, &recordedBirthPlace,
+		&registrationDate, &recordedEventDate, &recordedMarriageDate,
+		&recorded, &d.exactEventDate, &d.sharedMarriage,
 		&d.DetailsChecked, &checkedAt, &checkedByID, &checkedByName,
 		&d.ForSubmission, &notes,
 		&d.OfficialCopyStatus.ID, &d.OfficialCopyStatus.Label, &d.OfficialCopyStatus.Phase, &d.OfficialCopyStatus.ProgressBucket, &ocKey,
@@ -365,10 +425,12 @@ func scanDocument(scan func(...any) error) (*Document, error) {
 	setString(&d.IssuingAuthority, issuingAuthority)
 	setString(&d.IssueDate, issueDate)
 	setString(&d.RegistrationDate, registrationDate)
-	setString(&d.RecordedGivenName, recordedGivenName)
-	setString(&d.RecordedSurname, recordedSurname)
-	setString(&d.RecordedBirthDate, recordedBirthDate)
-	setString(&d.RecordedBirthPlace, recordedBirthPlace)
+	setString(&d.RecordedEventDate, recordedEventDate)
+	setString(&d.RecordedMarriageDate, recordedMarriageDate)
+	var err error
+	if d.Recorded, err = parseRecorded(recorded); err != nil {
+		return nil, err
+	}
 	setString(&d.Notes, notes)
 	setString(&d.OfficialCopyReference, ocRef)
 	setString(&d.AmendmentReference, amRef)

@@ -183,7 +183,9 @@ type CaseChecker interface {
 // life event moves to another person, its documents move with it.
 type DocumentMover interface {
 	LockEventDocuments(ctx context.Context, caseID, eventID string) error
-	MoveEventDocuments(ctx context.Context, caseID, eventID, personID string) error
+	// MoveEventDocuments is told when the new person is the marriage's other
+	// spouse, since the documents then describe them from the other side.
+	MoveEventDocuments(ctx context.Context, caseID, eventID, personID string, toSpouse bool) error
 }
 
 // SignOffs is what this module needs from the applications module: ending the
@@ -396,7 +398,8 @@ func (s *Service) UpdateLifeEvent(ctx context.Context, caseID, eventID string, i
 			return err
 		}
 		if moving {
-			if err := s.documents.MoveEventDocuments(ctx, caseID, eventID, *input.PersonID); err != nil {
+			toSpouse := before.SpousePersonID != nil && *before.SpousePersonID == *input.PersonID
+			if err := s.documents.MoveEventDocuments(ctx, caseID, eventID, *input.PersonID, toSpouse); err != nil {
 				return err
 			}
 		}
@@ -536,7 +539,7 @@ func (s *Service) HandOverMarriages(ctx context.Context, caseID, personID string
 				return err
 			}
 			if survivor != m.PersonID {
-				if err := s.documents.MoveEventDocuments(ctx, caseID, m.ID, survivor); err != nil {
+				if err := s.documents.MoveEventDocuments(ctx, caseID, m.ID, survivor, true); err != nil {
 					return err
 				}
 			}

@@ -9,11 +9,10 @@ import { createDocument, updateDocument, type Document } from '../../api/documen
 import {
   applicationsQuery, documentsQuery, documentStatusesQuery, invalidateCase, lifeEventsQuery, peopleQuery,
 } from '../../api/queries';
-import { changedFields } from '../../lib/changes';
 import { useCaseReadOnly } from '../cases/useCaseReadOnly';
 import { copiesLabel } from './copies';
 import DocumentForm from './DocumentForm';
-import { documentFormValues, documentInput, RECORDED_FIELDS, type DocumentFormValues } from './documentFormValues';
+import { changedDocumentInput, documentFormValues, documentInput, RECORDED_FIELDS, type DocumentFormValues } from './documentFormValues';
 
 interface DocumentFormModalProps {
   caseId: string;
@@ -52,7 +51,7 @@ function DocumentFormBody({ caseId, record, onClose, lockedPersonId, lockedLifeE
   const save = useMutation({
     mutationFn: async (values: DocumentFormValues) => {
       if (!base) return createDocument(caseId, documentInput(values, true));
-      const input = changedFields(documentInput(documentFormValues(base), false), documentInput(values, false));
+      const input = changedDocumentInput(documentInput(documentFormValues(base), false), documentInput(values, false));
       // A changed recorded detail clears the check unless the save sets it
       // again, so a box ticked again after the edit must be sent.
       if (values.details_checked && RECORDED_FIELDS.some((f) => f in input)) input.details_checked = true;
@@ -81,6 +80,7 @@ function DocumentFormBody({ caseId, record, onClose, lockedPersonId, lockedLifeE
         ? { by: base.details_checked_by?.name ?? null, at: base.details_checked_at }
         : null}
       isNew={!base}
+      saved={base}
       readOnly={readOnly}
       people={people}
       lifeEvents={lifeEvents}

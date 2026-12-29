@@ -48,7 +48,7 @@ func between(value, end string) map[string]any {
 	return map[string]any{"value": value, "qualifier": "between", "end": end}
 }
 
-var documentDateFields = []string{"issue_date", "registration_date", "recorded_birth_date"}
+var documentDateFields = []string{"issue_date", "registration_date", "recorded_event_date", "recorded_marriage_date"}
 
 // ---------------------------------------------------------------------------
 // A. Partial dates on documents
@@ -97,7 +97,8 @@ func TestPartialDate_BadDatesRefused(t *testing.T) {
 		t.Run(date, func(t *testing.T) {
 			rec := e.c.Do("POST", "/api/v1/cases/"+c+"/documents", map[string]any{
 				"person_id": p, "document_type": "birth_certificate", "title": "Birth certificate",
-				"issue_date": date, "registration_date": date, "recorded_birth_date": date,
+				"issue_date": date, "registration_date": date,
+				"recorded_event_date": date, "recorded_marriage_date": date,
 			})
 			assert.Equal(t, http.StatusBadRequest, rec.Code)
 			code, errs := fieldErrors(t, rec)

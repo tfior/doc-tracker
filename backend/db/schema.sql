@@ -155,6 +155,20 @@ CREATE TYPE public.progress_bucket AS ENUM (
 
 
 --
+-- Name: recorded_role; Type: TYPE; Schema: public; Owner: -
+--
+
+CREATE TYPE public.recorded_role AS ENUM (
+    'subject',
+    'father',
+    'mother',
+    'spouse',
+    'spouse_father',
+    'spouse_mother'
+);
+
+
+--
 -- Name: venue_type; Type: TYPE; Schema: public; Owner: -
 --
 
@@ -359,10 +373,6 @@ CREATE TABLE public.documents (
     issuing_authority text,
     issue_date text,
     registration_date text,
-    recorded_given_name text,
-    recorded_surname text,
-    recorded_birth_date text,
-    recorded_birth_place text,
     details_checked boolean DEFAULT false NOT NULL,
     details_checked_at timestamp with time zone,
     notes text,
@@ -384,8 +394,10 @@ CREATE TABLE public.documents (
     apostille_reference text,
     translation_reference text,
     for_submission boolean DEFAULT true NOT NULL,
+    recorded_event_date text,
+    recorded_marriage_date text,
     CONSTRAINT document_check_recorded CHECK ((details_checked OR ((details_checked_at IS NULL) AND (details_checked_by IS NULL)))),
-    CONSTRAINT document_dates_form CHECK ((public.is_partial_date(issue_date) AND public.is_partial_date(registration_date) AND public.is_partial_date(recorded_birth_date)))
+    CONSTRAINT document_dates_form CHECK ((public.is_partial_date(issue_date) AND public.is_partial_date(registration_date) AND public.is_partial_date(recorded_event_date) AND public.is_partial_date(recorded_marriage_date)))
 );
 
 
@@ -476,6 +488,23 @@ CREATE TABLE public.person_relationships (
     person_id uuid NOT NULL,
     parent_id uuid NOT NULL,
     case_id uuid NOT NULL
+);
+
+
+--
+-- Name: recorded_individuals; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.recorded_individuals (
+    document_id uuid NOT NULL,
+    role public.recorded_role NOT NULL,
+    name text,
+    birth_date text,
+    age integer,
+    birth_place text,
+    CONSTRAINT recorded_age_range CHECK (((age >= 0) AND (age <= 150))),
+    CONSTRAINT recorded_birth_date_form CHECK (public.is_partial_date(birth_date)),
+    CONSTRAINT something_recorded CHECK ((num_nonnulls(name, birth_date, age, birth_place) > 0))
 );
 
 
@@ -706,6 +735,14 @@ ALTER TABLE ONLY public.people
 
 ALTER TABLE ONLY public.person_relationships
     ADD CONSTRAINT person_relationships_pkey PRIMARY KEY (person_id, parent_id);
+
+
+--
+-- Name: recorded_individuals recorded_individuals_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.recorded_individuals
+    ADD CONSTRAINT recorded_individuals_pkey PRIMARY KEY (document_id, role);
 
 
 --
@@ -1205,6 +1242,14 @@ ALTER TABLE ONLY public.person_relationships
 
 ALTER TABLE ONLY public.person_relationships
     ADD CONSTRAINT person_relationships_person_id_fkey FOREIGN KEY (person_id) REFERENCES public.people(id) ON DELETE CASCADE;
+
+
+--
+-- Name: recorded_individuals recorded_individuals_document_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.recorded_individuals
+    ADD CONSTRAINT recorded_individuals_document_id_fkey FOREIGN KEY (document_id) REFERENCES public.documents(id) ON DELETE CASCADE;
 
 
 --

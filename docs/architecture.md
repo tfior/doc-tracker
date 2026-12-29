@@ -125,7 +125,8 @@ The structure is consistent regardless of module size. This makes AI-assisted de
 | `claimlines` | ClaimLine records, their paths and status, and which are pursued | |
 | `applications` *(planned)* | Application records and their applicants, ApplicationSignOff; deriving an Application's Documents from each applicant's pursued claim line, its status, and copies required | Uses `people`, `cases`, and `documents` through interfaces. Modules whose changes can end a sign-off ask it, through an interface, to recheck the Case in the same transaction |
 | `lifeevents` | LifeEvent records, including shared marriages; whether a LifeEvent is active | |
-| `documents` | Document records, DocumentNamedPerson, DocumentApplication, FileAttachment, readiness; also hosts `GET /api/v1/document-statuses` until custom status management warrants its own package | Uses `storage` through an interface *(planned)* |
+| `documents` | Document records, RecordedIndividual, DocumentApplication, FileAttachment, readiness; also hosts `GET /api/v1/document-statuses` until custom status management warrants its own package | Uses `storage` through an interface *(planned)* |
+| `comparison` *(planned)* | Assembling the comparison of recorded details | Owns no tables. Uses `people`, `claimlines`, `applications`, `documents` and `lifeevents` through interfaces |
 | `trash` | Trash listing, the 30-day purge, CaseDeletionRecord; coordinates restore and permanent delete | Owns no entity tables. Asks each owning module to restore or delete its own records |
 | `storage` *(planned)* | File upload/download, object storage abstraction | Imports nothing internal |
 | `exports` *(planned)* | ZIP assembly, generated file names, the manifest, export downloads | Uses `applications`, `documents`, and `storage` through interfaces |
@@ -162,7 +163,8 @@ platform     ← imported by every module; imports nothing internal
 users        ← imports nothing internal
 auth         ← imports users
 activitylog  ← imports nothing internal
-cases, people, claimlines, lifeevents, documents, trash, applications (planned)
+cases, people, claimlines, lifeevents, documents, trash, applications (planned),
+comparison (planned)
              ← import auth (current user) and activitylog
 storage      ← imports nothing internal                      (planned)
 documents    ← additionally imports storage's interface      (planned)
@@ -186,7 +188,7 @@ The frontend owns presentation and interaction state, including the sorting, gro
 
 | Backend | Frontend |
 |---|---|
-| Domain rules and the facts derived from them: document readiness and its reasons, the stage a document is waiting on, case progress counts, the birth window implied by a recorded age, the comparison of recorded details for a person | How those facts are shown: grouping, sorting, filtering, and formatting values such as "about 1890" |
+| Domain rules and the facts derived from them: document readiness and its reasons, the stage a document is waiting on, case progress counts, the birth window implied by a recorded age, the comparison of recorded details | How those facts are shown: grouping, sorting, filtering, and formatting values such as "about 1890" |
 | Validation, as the final authority | Interaction state: what is typed in a form, which view is selected |
 
 Two exceptions:
