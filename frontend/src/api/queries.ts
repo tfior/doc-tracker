@@ -12,6 +12,7 @@ import { listLifeEvents } from './lifeevents';
 import { listDocuments, listDocumentStatuses } from './documents';
 import { listClaimLines } from './claimlines';
 import { listApplications } from './applications';
+import { getComparison, type ComparisonFilter } from './comparison';
 import { getCaseTrash, getGlobalTrash } from './trash';
 
 export const casesQuery = (filter: CaseFilter) =>
@@ -35,6 +36,9 @@ export const claimLinesQuery = (caseId: string) =>
 export const applicationsQuery = (caseId: string) =>
   queryOptions({ queryKey: ['applications', caseId], queryFn: () => listApplications(caseId) });
 
+export const comparisonQuery = (caseId: string, filter: ComparisonFilter) =>
+  queryOptions({ queryKey: ['comparison', caseId, filter], queryFn: () => getComparison(caseId, filter) });
+
 export const documentStatusesQuery = () =>
   queryOptions({ queryKey: ['document-statuses'], queryFn: listDocumentStatuses, staleTime: 5 * 60 * 1000 });
 
@@ -51,7 +55,7 @@ export const globalTrashQuery = () =>
  * refreshed rather than guessing which lists a write touched.
  */
 export function invalidateCase(queryClient: QueryClient, caseId: string) {
-  for (const key of [['cases'], ['people', caseId], ['life-events', caseId], ['documents', caseId], ['claim-lines', caseId], ['applications', caseId], ['trash', caseId], ['global-trash']]) {
+  for (const key of [['cases'], ['people', caseId], ['life-events', caseId], ['documents', caseId], ['claim-lines', caseId], ['applications', caseId], ['comparison', caseId], ['trash', caseId], ['global-trash']]) {
     queryClient.invalidateQueries({ queryKey: key });
   }
 }

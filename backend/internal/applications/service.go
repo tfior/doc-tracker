@@ -136,6 +136,16 @@ func (s *Service) getForChange(ctx context.Context, caseID, id string, version i
 	return a, platform.CheckVersion(a.Version, version)
 }
 
+// Packet returns everyone on an application's pursued claim lines, and its
+// documents, both in packet order.
+func (s *Service) Packet(ctx context.Context, caseID, id string) (personIDs, documentIDs []string, err error) {
+	a, err := s.get(ctx, caseID, id)
+	if err != nil {
+		return nil, nil, err
+	}
+	return a.peopleOnLines, a.DocumentIDs, nil
+}
+
 // UsedBy returns, for each document that any of a case's applications includes,
 // the IDs of those applications (domain rule 20). Called by the documents module.
 func (s *Service) UsedBy(ctx context.Context, caseID string) (map[string][]string, error) {

@@ -17,6 +17,7 @@ import (
 	"github.com/tfior/doc-tracker/internal/auth"
 	"github.com/tfior/doc-tracker/internal/cases"
 	"github.com/tfior/doc-tracker/internal/claimlines"
+	"github.com/tfior/doc-tracker/internal/comparison"
 	"github.com/tfior/doc-tracker/internal/documents"
 	"github.com/tfior/doc-tracker/internal/lifeevents"
 	"github.com/tfior/doc-tracker/internal/people"
@@ -54,6 +55,10 @@ func NewHandler(db *sql.DB) http.Handler {
 	peopleSvc.SetSignOffs(applicationsSvc)
 	claimLinesSvc.SetSignOffs(applicationsSvc)
 	casesSvc.SetSignOffs(applicationsSvc)
+	comparisonSvc := comparison.NewService(casesSvc, comparisonRecords{
+		people: peopleSvc, lifeEvents: lifeEventsSvc, documents: documentsSvc,
+		claimLines: claimLinesSvc, applications: applicationsSvc,
+	})
 	trashSvc := trash.NewService(trash.NewStore(db), db, trash.Owners{
 		Cases:      casesSvc,
 		People:     peopleSvc,
@@ -76,6 +81,7 @@ func NewHandler(db *sql.DB) http.Handler {
 		lifeevents.NewHandler(lifeEventsSvc),
 		documents.NewHandler(documentsSvc),
 		applications.NewHandler(applicationsSvc),
+		comparison.NewHandler(comparisonSvc),
 		trash.NewHandler(trashSvc),
 	} {
 		r.RegisterRoutes(mux)

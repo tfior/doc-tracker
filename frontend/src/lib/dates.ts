@@ -62,6 +62,14 @@ export function formatPartialDate(value: string): string {
   return day ? `${day} ${monthName} ${year}` : `${monthName} ${year}`;
 }
 
+/** The same with a short month, for tables: "4 Mar 1890", "Mar 1890", "1890". */
+export function formatShortDate(value: string): string {
+  const { year, month, day } = dateParts(value);
+  if (!month) return year;
+  const monthName = MONTHS[Number(month) - 1].slice(0, 3);
+  return day ? `${day} ${monthName} ${year}` : `${monthName} ${year}`;
+}
+
 export const QUALIFIER_OPTIONS: { value: DateQualifier; label: string }[] = [
   { value: 'exact', label: 'Exactly' },
   { value: 'about', label: 'About' },
