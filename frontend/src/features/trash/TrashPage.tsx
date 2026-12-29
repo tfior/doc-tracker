@@ -10,7 +10,7 @@ import { useDisclosure } from '@mantine/hooks';
 import { restoreEntity, permanentDeleteEntity, type TrashEntityType } from '../../api/trash';
 import { getPersonDeletionImpact } from '../../api/people';
 import { getLifeEventDeletionImpact } from '../../api/lifeevents';
-import { caseTrashQuery, invalidateCase } from '../../api/queries';
+import { caseTrashQuery, invalidateCase, peopleQuery } from '../../api/queries';
 import ErrorMessage from '../../components/ErrorMessage';
 import { eventTypeLabel } from '../life-events/options';
 import { docTypeLabel } from '../documents/options';
@@ -42,6 +42,7 @@ export default function TrashPage() {
   const queryClient = useQueryClient();
   const readOnly = useCaseReadOnly(caseId!);
   const trashQuery = useQuery(caseTrashQuery(caseId!));
+  const people = useQuery(peopleQuery(caseId!)).data?.items ?? [];
 
   const [deleteOpened, deleteHandlers] = useDisclosure(false);
   const [pendingDelete, setPendingDelete] = useState<PermanentDeleteTarget | null>(null);
@@ -66,6 +67,9 @@ export default function TrashPage() {
   if (trashQuery.error) return <ErrorMessage error={trashQuery.error} title="Could not load the trash" />;
 
   const trash = trashQuery.data!;
+  // Someone on a trashed claim line may be in the trash too.
+  const names = new Map([...people, ...trash.people].map((p) => [p.id, `${p.first_name} ${p.last_name}`]));
+  const name = (id: string) => names.get(id) ?? '—';
   const sections: { title: string; items: TrashItem[] }[] = [
     {
       title: 'People',
@@ -91,7 +95,8 @@ export default function TrashPage() {
     {
       title: 'Claim Lines',
       items: trash.claim_lines.map((cl) => ({
-        type: 'claim-lines', id: cl.id, label: `Claim line — ${claimStatusLabel(cl.status)}`, deletedAt: cl.deleted_at,
+        type: 'claim-lines', id: cl.id, label: `Claim line for ${name(cl.applicant_person_id)} through ${name(cl.root_person_id)}`,
+        meta: claimStatusLabel(cl.status), deletedAt: cl.deleted_at,
       })),
     },
   ];

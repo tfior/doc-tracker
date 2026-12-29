@@ -7,7 +7,12 @@ import { get, post, patch, del, type Items } from './client';
 export interface ClaimLine {
   id: string;
   case_id: string;
+  applicant_person_id: string;
   root_person_id: string;
+  /** Everyone on the line, from the root ancestor to the applicant. */
+  path: string[];
+  /** Whether the root ancestor is the one the case pursues. */
+  pursued: boolean;
   status: string;
   notes: string | null;
   version: number;
@@ -15,14 +20,20 @@ export interface ClaimLine {
   updated_at: string;
 }
 
+export interface NewClaimLine {
+  applicant_person_id: string;
+  root_person_id: string;
+  /** Needed only when more than one path leads to the applicant. */
+  path?: string[];
+  status: string;
+  notes: string | null;
+}
+
 export function listClaimLines(caseId: string): Promise<Items<ClaimLine>> {
   return get<Items<ClaimLine>>(`/cases/${caseId}/claim-lines`);
 }
 
-export function createClaimLine(
-  caseId: string,
-  input: { root_person_id: string; status: string; notes?: string | null },
-): Promise<ClaimLine> {
+export function createClaimLine(caseId: string, input: NewClaimLine): Promise<ClaimLine> {
   return post<ClaimLine>(`/cases/${caseId}/claim-lines`, input);
 }
 

@@ -3,12 +3,13 @@
  * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
 
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { Text, Loader } from '@mantine/core';
+import { Alert, Text, Loader } from '@mantine/core';
 import { deletePerson, getPersonDeletionImpact, type Person } from '../../api/people';
 import { invalidateCase, peopleQuery } from '../../api/queries';
 import ConfirmDeleteModal from '../../components/ConfirmDeleteModal';
 import ErrorMessage from '../../components/ErrorMessage';
 import { useVersionedDelete } from '../../components/useVersionedDelete';
+import { count } from '../../lib/text';
 import { personImpactText } from './deletionImpactText';
 import { fullName } from './personName';
 
@@ -57,6 +58,12 @@ export default function PersonDeleteModal({ caseId, record, opened, onClose }: P
       <ErrorMessage error={impact.error} title="Could not work out what goes with this person" />
       {impact.isSuccess && (
         <Text>{personImpactText(impact.data, false)} Everything can be restored from the case's trash.</Text>
+      )}
+      {impact.isSuccess && impact.data.pursued_claim_lines > 0 && (
+        <Alert color="orange">
+          This affects {count(impact.data.pursued_claim_lines, 'claim line')} the case is pursuing. If none is
+          left to the case's root ancestor, that choice is cleared.
+        </Alert>
       )}
     </ConfirmDeleteModal>
   );

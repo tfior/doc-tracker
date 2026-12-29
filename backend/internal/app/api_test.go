@@ -76,10 +76,11 @@ func errorFor(errs []fieldError, field string) *fieldError {
 func TestVersions_StartAtOneAndRiseWithEachChange(t *testing.T) {
 	e := newEnv(t)
 	c := e.createCase(t)
-	p := e.createPerson(t, c, "Giuseppe")
+	root := e.createPerson(t, c, "Giuseppe")
+	p := e.createChild(t, c, "Antonio", root)
 	ev := e.createLifeEvent(t, c, p)
 	doc := e.createDocument(t, c, p, ev)
-	line := e.c.MustCreate(t, "/api/v1/cases/"+c+"/claim-lines", map[string]any{"root_person_id": p})
+	line := e.createLine(t, c, p, root)
 
 	records := []struct{ name, path, list, id string }{
 		{"person", "/api/v1/cases/" + c + "/people/" + p, "people", p},
@@ -422,12 +423,12 @@ func TestDeletionImpact(t *testing.T) {
 	e.createDocument(t, c, p, ev1)
 	e.createDocument(t, c, p, ev1)
 	e.createDocument(t, c, p, "")
-	e.c.MustCreate(t, "/api/v1/cases/"+c+"/claim-lines", map[string]any{"root_person_id": p})
+	e.createLine(t, c, e.createChild(t, c, "Antonio", p), p)
 
 	t.Run("person", func(t *testing.T) {
 		rec := e.c.Do("GET", "/api/v1/cases/"+c+"/people/"+p+"/deletion-impact", nil)
 		require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
-		assert.Equal(t, map[string]any{"life_events": 2.0, "documents": 3.0, "claim_lines": 1.0}, decode(t, rec))
+		assert.Equal(t, map[string]any{"life_events": 2.0, "documents": 3.0, "claim_lines": 1.0, "pursued_claim_lines": 0.0}, decode(t, rec))
 	})
 	t.Run("life event", func(t *testing.T) {
 		rec := e.c.Do("GET", "/api/v1/cases/"+c+"/life-events/"+ev1+"/deletion-impact", nil)
@@ -465,15 +466,16 @@ func TestDeletionImpact_TrashedPersonCountsEverythingPermanentlyDeleted(t *testi
 	d2 := e.createDocument(t, c, p, ev1)
 	e.createDocument(t, c, p, ev2)
 	e.createDocument(t, c, p, "")
-	cl1 := e.c.MustCreate(t, base+"/claim-lines", map[string]any{"root_person_id": p})
+	applicant := e.createChild(t, c, "Antonio", p)
+	cl1 := e.createLine(t, c, applicant, p)
 	e.trash(t, base+"/claim-lines/"+cl1)
-	e.c.MustCreate(t, base+"/claim-lines", map[string]any{"root_person_id": p})
+	e.createLine(t, c, applicant, p)
 	e.trash(t, base+"/documents/"+d2)
 	e.trash(t, base+"/life-events/"+ev2)
 	e.trash(t, base+"/people/"+p)
 
 	got := e.impact(t, base+"/people/"+p)
-	assert.Equal(t, map[string]any{"life_events": 2.0, "documents": 4.0, "claim_lines": 2.0}, got)
+	assert.Equal(t, map[string]any{"life_events": 2.0, "documents": 4.0, "claim_lines": 2.0, "pursued_claim_lines": 0.0}, got)
 
 	e.permanentlyDelete(t, base+"/people/"+p)
 	assert.Len(t, e.permanentlyDeleted(t, c, "life_event"), int(got["life_events"].(float64)), "life events removed")
@@ -511,13 +513,14 @@ func TestDeletionImpact_ActiveRecordLeavesOutTrashedChildren(t *testing.T) {
 	ev1, ev2 := e.createLifeEvent(t, c, p), e.createLifeEvent(t, c, p)
 	e.createDocument(t, c, p, ev1)
 	d2 := e.createDocument(t, c, p, ev1)
-	cl1 := e.c.MustCreate(t, base+"/claim-lines", map[string]any{"root_person_id": p})
+	applicant := e.createChild(t, c, "Antonio", p)
+	cl1 := e.createLine(t, c, applicant, p)
 	e.trash(t, base+"/claim-lines/"+cl1)
-	e.c.MustCreate(t, base+"/claim-lines", map[string]any{"root_person_id": p})
+	e.createLine(t, c, applicant, p)
 	e.trash(t, base+"/documents/"+d2)
 	e.trash(t, base+"/life-events/"+ev2)
 
-	assert.Equal(t, map[string]any{"life_events": 1.0, "documents": 1.0, "claim_lines": 1.0}, e.impact(t, base+"/people/"+p))
+	assert.Equal(t, map[string]any{"life_events": 1.0, "documents": 1.0, "claim_lines": 1.0, "pursued_claim_lines": 0.0}, e.impact(t, base+"/people/"+p))
 	assert.Equal(t, map[string]any{"documents": 1.0}, e.impact(t, base+"/life-events/"+ev1))
 }
 

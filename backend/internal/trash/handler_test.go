@@ -78,9 +78,12 @@ func (e *testEnv) createDocument(t *testing.T, caseID, personID string) *documen
 
 func (e *testEnv) createClaimLine(t *testing.T, caseID, personID string) *claimlines.ClaimLine {
 	t.Helper()
+	var applicant people.Person
+	e.c.MustCreateInto(t, "/api/v1/cases/"+caseID+"/people",
+		map[string]any{"first_name": "Antonio", "last_name": "Rossi", "parent_ids": []string{personID}}, &applicant)
 	var cl claimlines.ClaimLine
 	e.c.MustCreateInto(t, "/api/v1/cases/"+caseID+"/claim-lines",
-		map[string]any{"root_person_id": personID}, &cl)
+		map[string]any{"applicant_person_id": applicant.ID, "root_person_id": personID}, &cl)
 	return &cl
 }
 

@@ -155,7 +155,7 @@ func TestLog_EveryEntryHasReadableName(t *testing.T) {
 	doc := e.c.MustCreate(t, "/api/v1/cases/"+c+"/documents", map[string]any{
 		"person_id": giuseppe, "life_event_id": ev, "document_type": "birth_certificate", "title": "Italian birth certificate",
 	})
-	line := e.c.MustCreate(t, "/api/v1/cases/"+c+"/claim-lines", map[string]any{"root_person_id": giuseppe})
+	line := e.c.MustCreate(t, "/api/v1/cases/"+c+"/claim-lines", map[string]any{"applicant_person_id": antonio, "root_person_id": giuseppe})
 
 	// Delete everything again, so delete entries are checked too.
 	e.trash(t, "/api/v1/cases/"+c+"/claim-lines/"+line)
@@ -171,7 +171,7 @@ func TestLog_EveryEntryHasReadableName(t *testing.T) {
 		"person_relationship": "Giuseppe Rossi as parent of Antonio Rossi",
 		"life_event":          "Naturalization life event for Giuseppe Rossi",
 		"document":            "Italian birth certificate",
-		"claim_line":          "Claim line through Giuseppe Rossi",
+		"claim_line":          "Claim line for Antonio Rossi through Giuseppe Rossi",
 	}
 	people := map[string]string{giuseppe: "Giuseppe Rossi", antonio: "Antonio Rossi"}
 	seen := map[string]bool{}
@@ -219,7 +219,7 @@ func TestLog_RestoreAndPermanentDelete(t *testing.T) {
 	p := e.createPerson(t, c, "Giuseppe")
 	ev := e.createLifeEvent(t, c, p)
 	doc := e.createDocument(t, c, p, ev)
-	line := e.c.MustCreate(t, "/api/v1/cases/"+c+"/claim-lines", map[string]any{"root_person_id": p})
+	line := e.createLine(t, c, e.createChild(t, c, "Antonio", p), p)
 
 	items := []struct{ entityType, path string }{
 		{"claim_line", "/api/v1/cases/" + c + "/claim-lines/" + line},
@@ -357,7 +357,7 @@ func TestLog_PermanentDeletePerson_LogsEverythingThatGoesWithThem(t *testing.T) 
 	e.mustAddParent(t, c, child, p)  // a link where p is the parent
 	ev1, ev2 := e.createLifeEvent(t, c, p), e.createLifeEvent(t, c, p)
 	d1, d2, d3 := e.createDocument(t, c, p, ev1), e.createDocument(t, c, p, ev2), e.createDocument(t, c, p, "")
-	line := e.c.MustCreate(t, "/api/v1/cases/"+c+"/claim-lines", map[string]any{"root_person_id": p})
+	line := e.createLine(t, c, child, p)
 	e.trash(t, "/api/v1/cases/"+c+"/people/"+p)
 
 	require.Equal(t, http.StatusNoContent, e.c.DoV("DELETE", "/api/v1/cases/"+c+"/people/"+p+"/permanent", nil).Code)

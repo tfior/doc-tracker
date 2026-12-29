@@ -5,6 +5,7 @@
 import { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Modal } from '@mantine/core';
+import { ApiError } from '../../api/client';
 import { createClaimLine, updateClaimLine, type ClaimLine } from '../../api/claimlines';
 import { claimLinesQuery, invalidateCase, peopleQuery } from '../../api/queries';
 import { changedFields } from '../../lib/changes';
@@ -30,6 +31,11 @@ export default function ClaimLineFormModal(props: ClaimLineFormModalProps) {
   );
 }
 
+/** True when a claim line was refused only because its path must be chosen. */
+function needsPath(err: unknown): err is ApiError {
+  return err instanceof ApiError && err.code === 'path_required';
+}
+
 // The modal's content is unmounted when it closes, so each opening starts from
 // the record as it was when opened, and saves against that version.
 function ClaimLineFormBody({ caseId, record, onClose }: ClaimLineFormModalProps) {
@@ -37,11 +43,15 @@ function ClaimLineFormBody({ caseId, record, onClose }: ClaimLineFormModalProps)
   const readOnly = useCaseReadOnly(caseId);
   const people = useQuery(peopleQuery(caseId)).data?.items ?? [];
   const [base, setBase] = useState(record);
+  const [paths, setPaths] = useState<string[][]>([]);
 
   const save = useMutation({
     mutationFn: async (values: ClaimLineFormValues) => {
       const notes = values.notes.trim() || null;
-      if (!base) return createClaimLine(caseId, { root_person_id: values.root_person_id, status: values.status, notes });
+      if (!base) {
+        const { applicant_person_id, root_person_id, path, status } = values;
+        return createClaimLine(caseId, { applicant_person_id, root_person_id, status, notes, ...(path && { path }) });
+      }
       const before = claimLineFormValues(base);
       const input = changedFields({ status: before.status, notes: before.notes || null }, { status: values.status, notes });
       if (Object.keys(input).length === 0) return base;
@@ -51,7 +61,15 @@ function ClaimLineFormBody({ caseId, record, onClose }: ClaimLineFormModalProps)
       invalidateCase(queryClient, caseId);
       onClose();
     },
+    onError: (err) => {
+      if (needsPath(err)) setPaths(err.paths);
+    },
   });
+
+  function clearPaths() {
+    setPaths([]);
+    save.reset();
+  }
 
   async function reload() {
     const { items } = await queryClient.fetchQuery({ ...claimLinesQuery(caseId), staleTime: 0 });
@@ -68,8 +86,11 @@ function ClaimLineFormBody({ caseId, record, onClose }: ClaimLineFormModalProps)
       isNew={!base}
       readOnly={readOnly}
       people={people}
+      paths={paths}
+      onPairChange={clearPaths}
       saving={save.isPending}
-      error={save.error}
+      // Having to choose a path is the form's next step, not a failure.
+      error={needsPath(save.error) ? null : save.error}
       onSubmit={(values) => save.mutate(values)}
       onCancel={onClose}
       onReload={reload}

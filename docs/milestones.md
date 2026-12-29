@@ -270,7 +270,7 @@ After this milestone the app answers "what is still outstanding on this case?".
 ### Acceptance Criteria
 
 - A case can be put on hold, completed, and archived; an archived case cannot be changed
-- A case pursues one root ancestor, and each applicant one eligible claim line to it
+- A case pursues one root ancestor, which can change at any time, and each applicant's claim line to it is the one pursued
 - Each claim line records the exact path from root ancestor to applicant
 - Applicants are grouped into applications, each showing the documents it needs and whether it is ready for submission
 - The case list can be filtered by status and searched by title
@@ -280,10 +280,10 @@ After this milestone the app answers "what is still outstanding on this case?".
 - [x] Case status becomes in progress, on hold, or complete; `archived_at` with archive and unarchive actions; notes
 - [x] An archived case is read-only, enforced where "is this active?" is answered
 - [x] Case list: status filter, archived filter, title search
-- [ ] `pursued_root_person_id` replaces `primary_root_person_id`, with its rules
-- [ ] Claim lines gain an applicant and a stored path, found from the family links; no two with the same path, and for now one per applicant and root ancestor
-- [ ] The pursued flag: one per applicant, eligible only, to the case's pursued root ancestor; status locked while pursued
-- [ ] A parent link used by a path cannot be removed; permanently deleting a person deletes the claim lines whose path includes them
+- [x] `pursued_root_person_id` replaces `primary_root_person_id`, with its rules
+- [x] Claim lines gain an applicant and a stored path, found from the family links; no two with the same path, and for now one per applicant and root ancestor
+- [x] Pursued claim lines, derived from the case's pursued root ancestor, with an alert when one is not eligible
+- [x] A parent link used by a path cannot be removed; permanently deleting a person deletes the claim lines whose path includes them
 - [ ] `applications` module: applications and their applicants
 - [ ] An application's documents, from each applicant's pursued claim line, each counted once
 - [ ] An applicant without a pursued claim line is reported
@@ -294,7 +294,7 @@ After this milestone the app answers "what is still outstanding on this case?".
 
 - [x] Case form: status, notes, archive and unarchive
 - [x] Case list: status filter, archived view, title search, progress beside each case
-- [ ] Claim Lines screen grouped by applicant: choose the case's pursued root ancestor, mark each applicant's pursued line with lines to other ancestors dimmed, and choose a path when more than one exists
+- [x] Claim Lines screen grouped by applicant: choose the case's pursued root ancestor, show each applicant's pursued line, with lines to other ancestors dimmed, and choose a path when more than one exists
 - [ ] Applications screen: create and edit applications; each shows its documents in packet order with their readiness and the age of each copy
 - [ ] Deleting an application warns that it is permanent
 

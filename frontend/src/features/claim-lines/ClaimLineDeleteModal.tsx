@@ -3,7 +3,7 @@
  * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
 
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { Text } from '@mantine/core';
+import { Alert, Text } from '@mantine/core';
 import { deleteClaimLine, type ClaimLine } from '../../api/claimlines';
 import { claimLinesQuery, invalidateCase, peopleQuery } from '../../api/queries';
 import ConfirmDeleteModal from '../../components/ConfirmDeleteModal';
@@ -26,6 +26,8 @@ export default function ClaimLineDeleteModal({ caseId, record, opened, onClose }
     load: async () => (await queryClient.fetchQuery({ ...claimLinesQuery(caseId), staleTime: 0 })).items,
     onDeleted: () => invalidateCase(queryClient, caseId),
   });
+  const applicant = d.current ? personName(d.current.applicant_person_id, people) : '';
+  const root = d.current ? personName(d.current.root_person_id, people) : '';
 
   return (
     <ConfirmDeleteModal
@@ -38,10 +40,15 @@ export default function ClaimLineDeleteModal({ caseId, record, opened, onClose }
       onReload={d.reload}
     >
       <Text>
-        Move the claim line rooted at{' '}
-        <strong>{d.current ? personName(d.current.root_person_id, people) : ''}</strong> to the trash?
+        Move the claim line for <strong>{applicant}</strong> through <strong>{root}</strong> to the trash?
         Nothing else goes with it. It can be restored from the case's trash.
       </Text>
+      {d.current?.pursued && (
+        <Alert color="orange">
+          The case is pursuing this claim line. If no other claim line to {root} is left, the case's root ancestor
+          is cleared.
+        </Alert>
+      )}
     </ConfirmDeleteModal>
   );
 }

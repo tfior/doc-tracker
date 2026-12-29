@@ -7,6 +7,7 @@ package claimlines
 import (
 	"errors"
 	"net/http"
+	"strings"
 
 	"github.com/tfior/doc-tracker/platform"
 )
@@ -31,6 +32,13 @@ func respondError(w http.ResponseWriter, r *http.Request, err error, notFound st
 	if platform.WriteError(w, err) {
 		return
 	}
+	var choose *PathRequiredError
+	if errors.As(err, &choose) {
+		platform.JSON(w, http.StatusConflict, map[string]any{
+			"error": map[string]any{"code": "path_required", "message": choose.Error(), "paths": choose.Paths},
+		})
+		return
+	}
 	if errors.Is(err, ErrNotFound) {
 		platform.Error(w, http.StatusNotFound, "not_found", notFound)
 		return
@@ -49,17 +57,25 @@ func (h *Handler) listClaimLines(w http.ResponseWriter, r *http.Request) {
 
 func (h *Handler) createClaimLine(w http.ResponseWriter, r *http.Request) {
 	var body struct {
-		RootPersonID string              `json:"root_person_id"`
-		Status       string              `json:"status"`
-		Notes        platform.NullString `json:"notes"`
+		ApplicantPersonID string              `json:"applicant_person_id"`
+		RootPersonID      string              `json:"root_person_id"`
+		Path              []string            `json:"path"`
+		Status            string              `json:"status"`
+		Notes             platform.NullString `json:"notes"`
 	}
 	if err := platform.Decode(r, &body); err != nil {
 		respondError(w, r, err, "")
 		return
 	}
 	var v platform.Validator
+	v.Required("applicant_person_id", body.ApplicantPersonID)
+	v.ID("applicant_person_id", body.ApplicantPersonID)
 	v.Required("root_person_id", body.RootPersonID)
 	v.ID("root_person_id", body.RootPersonID)
+	if body.RootPersonID != "" && strings.EqualFold(body.ApplicantPersonID, body.RootPersonID) {
+		v.Add("root_person_id", "invalid_value", "The root ancestor must be someone other than the applicant.")
+	}
+	v.IDs("path", body.Path)
 	v.OneOf("status", body.Status, validStatuses)
 	if err := v.Err(); err != nil {
 		respondError(w, r, err, "")
@@ -69,7 +85,10 @@ func (h *Handler) createClaimLine(w http.ResponseWriter, r *http.Request) {
 	if status == "" {
 		status = "not_yet_researched"
 	}
-	cl, err := h.svc.CreateClaimLine(r.Context(), r.PathValue("caseId"), body.RootPersonID, status, body.Notes)
+	cl, err := h.svc.CreateClaimLine(r.Context(), r.PathValue("caseId"), CreateClaimLineInput{
+		ApplicantPersonID: body.ApplicantPersonID, RootPersonID: body.RootPersonID, Path: body.Path,
+		Status: status, Notes: body.Notes,
+	})
 	if err != nil {
 		respondError(w, r, err, "Person not found")
 		return

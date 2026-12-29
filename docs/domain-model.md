@@ -92,13 +92,13 @@ One applicant's claim through one root ancestor: the applicant, the root ancesto
 | applicant_person_id | uuid | FK → Person; immutable after creation |
 | root_person_id | uuid | FK → Person; immutable after creation |
 | status | enum | not_yet_researched, researching, paused, ineligible, eligible |
-| pursued | boolean | default false; at most one per applicant |
-| path_key | text | the path's person IDs in order; unique within the Case |
 | notes | text? | |
 | version | integer | increases on every change; used to detect concurrent edits |
 | created_at | timestamp | |
 | updated_at | timestamp | |
 | deleted_at | timestamp? | null = not trashed; set = trashed |
+
+**Deferred:** `pursued` (a stored choice of line) and `path_key` (the path's person IDs in order, unique within the Case). Add when an applicant may have several ClaimLines to one root ancestor.
 
 ---
 
@@ -359,16 +359,16 @@ A **supporting** file is anything else worth keeping with the document, such as 
 
 ### Cases
 
-8. A Case pursues at most one root ancestor, named by `pursued_root_person_id`. It is null until chosen, must be the root ancestor of at least one ClaimLine in the Case, and cannot be changed or cleared while any ClaimLine is pursued. The refusal says so.
-9. No two applicants in a Case claim through different root ancestors. This is enforced by the Case's pursued root ancestor: only ClaimLines to it can be pursued.
+8. A Case pursues at most one root ancestor, named by `pursued_root_person_id`. It is null until chosen, must be the root ancestor of at least one visible ClaimLine in the Case, and can be changed or cleared at any time. When its last visible ClaimLine is trashed or hidden, it is cleared in the same transaction.
+9. No two applicants in a Case claim through different root ancestors. This is enforced by the Case's pursued root ancestor: only ClaimLines to it are pursued.
 10. An archived Case is not active. It is hidden from the default case list but can still be opened, and it is read-only: nothing in it can be added, changed, deleted, restored, or permanently deleted, and the Case itself cannot be edited or trashed, until it is unarchived. Archiving does not change the Case's status. Neither an archived Case nor anything in its trash is ever purged. Its trashed records appear in its own trash view, not the global one.
 
 ### Claim Lines
 
-11. A ClaimLine's path is a chain of parent-child relationships from its root ancestor down to its applicant. No two ClaimLines in a Case may have the same path.
-12. For now, a Case has at most one ClaimLine per applicant and root ancestor. This restriction is temporary: several per pair, each with a different path, is planned.
-13. A ClaimLine can be marked pursued only if it is eligible and its root ancestor is the Case's pursued root ancestor. An applicant has at most one pursued ClaimLine. While a ClaimLine is pursued, its status cannot be changed away from `eligible`; the refusal says to unmark it first.
-14. A parent-child relationship used by any ClaimLine's path cannot be removed. The refusal names the ClaimLines that depend on it.
+11. A ClaimLine's path is a chain of parent-child relationships from its root ancestor down to its applicant. No two ClaimLines in a Case may have the same path. Only visible people are considered when a path is found, and the applicant and root ancestor must be different people.
+12. For now, a Case has at most one ClaimLine per applicant and root ancestor. A hidden ClaimLine counts; a trashed one does not. Restoring a ClaimLine is refused if this would be broken, if anyone on its path is trashed, or if a relationship on its path no longer exists. This restriction is temporary: several per pair, each with a different path, is planned.
+13. A ClaimLine is pursued when its root ancestor is the Case's pursued root ancestor. This is derived, not stored, and does not depend on the ClaimLine's status, which the user can change at any time. The user is alerted when a pursued ClaimLine is not eligible, but nothing is refused because of it.
+14. A parent-child relationship used by the path of any ClaimLine that is not trashed cannot be removed. The refusal names the ClaimLines that depend on it.
 15. A ClaimLine is visible only while its applicant, its root ancestor and every person on its path are visible. While anyone on the path is trashed, the ClaimLine is hidden and frozen.
 16. Permanently deleting a Person permanently deletes every ClaimLine whose path includes them.
 

@@ -30,7 +30,8 @@ type EntityOwner interface {
 }
 
 // PersonDependent is a module whose records are permanently deleted along with
-// a person. It logs them before they go.
+// a person. It logs them before they go, and deletes any that the database does
+// not delete with the person.
 type PersonDependent interface {
 	LogDeletedWithPerson(ctx context.Context, caseID, personID string) error
 }

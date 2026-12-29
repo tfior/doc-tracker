@@ -98,7 +98,7 @@ func (s *store) GetCaseTrash(ctx context.Context, caseID string) (*CaseTrash, er
 	}
 
 	clRows, err := platform.Conn(ctx, s.db).QueryContext(ctx, `
-		SELECT id::text, case_id::text, root_person_id::text, status::text,
+		SELECT id::text, case_id::text, applicant_person_id::text, root_person_id::text, status::text,
 		       created_at, updated_at, deleted_at
 		FROM claim_lines WHERE case_id = $1 AND deleted_at IS NOT NULL
 		ORDER BY deleted_at DESC`, caseID)
@@ -108,7 +108,7 @@ func (s *store) GetCaseTrash(ctx context.Context, caseID string) (*CaseTrash, er
 	defer clRows.Close()
 	for clRows.Next() {
 		var cl TrashedClaimLine
-		if err := clRows.Scan(&cl.ID, &cl.CaseID, &cl.RootPersonID, &cl.Status, &cl.CreatedAt, &cl.UpdatedAt, &cl.DeletedAt); err != nil {
+		if err := clRows.Scan(&cl.ID, &cl.CaseID, &cl.ApplicantPersonID, &cl.RootPersonID, &cl.Status, &cl.CreatedAt, &cl.UpdatedAt, &cl.DeletedAt); err != nil {
 			return nil, fmt.Errorf("scan trashed claim line: %w", err)
 		}
 		t.ClaimLines = append(t.ClaimLines, cl)
@@ -219,7 +219,7 @@ func (s *store) GetGlobalTrash(ctx context.Context) (*GlobalTrash, error) {
 	}
 
 	clRows, err := platform.Conn(ctx, s.db).QueryContext(ctx, `
-		SELECT cl.id::text, cl.case_id::text, cl.root_person_id::text, cl.status::text,
+		SELECT cl.id::text, cl.case_id::text, cl.applicant_person_id::text, cl.root_person_id::text, cl.status::text,
 		       cl.created_at, cl.updated_at, cl.deleted_at
 		FROM claim_lines cl
 		JOIN active_cases c ON c.id = cl.case_id
@@ -231,7 +231,7 @@ func (s *store) GetGlobalTrash(ctx context.Context) (*GlobalTrash, error) {
 	defer clRows.Close()
 	for clRows.Next() {
 		var cl TrashedClaimLine
-		if err := clRows.Scan(&cl.ID, &cl.CaseID, &cl.RootPersonID, &cl.Status, &cl.CreatedAt, &cl.UpdatedAt, &cl.DeletedAt); err != nil {
+		if err := clRows.Scan(&cl.ID, &cl.CaseID, &cl.ApplicantPersonID, &cl.RootPersonID, &cl.Status, &cl.CreatedAt, &cl.UpdatedAt, &cl.DeletedAt); err != nil {
 			return nil, fmt.Errorf("scan trashed claim line globally: %w", err)
 		}
 		t.ClaimLines = append(t.ClaimLines, cl)

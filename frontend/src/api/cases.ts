@@ -9,7 +9,8 @@ export interface Case {
   title: string;
   status: string;
   notes: string | null;
-  primary_root_person_id: string | null;
+  /** The root ancestor the case pursues; null until one is chosen. */
+  pursued_root_person_id: string | null;
   /** When the case was archived; null for a case that is not. */
   archived_at: string | null;
   version: number;
@@ -86,7 +87,11 @@ export function createCase(input: Pick<CaseInput, 'title' | 'notes'>): Promise<C
   return post<Case>('/cases', input);
 }
 
-export function updateCase(caseId: string, version: number, input: Partial<CaseInput>): Promise<Case> {
+export function updateCase(
+  caseId: string,
+  version: number,
+  input: Partial<CaseInput & Pick<Case, 'pursued_root_person_id'>>,
+): Promise<Case> {
   return patch<Case>(`/cases/${caseId}`, { version, ...input });
 }
 
