@@ -49,6 +49,12 @@ type LifeEventDependent interface {
 	LogDeletedWithLifeEvent(ctx context.Context, caseID, eventID string) error
 }
 
+// SignOffs is what this module needs from the applications module: ending the
+// sign-offs that a restore or permanent delete means no longer apply.
+type SignOffs interface {
+	RecheckSignOffs(ctx context.Context, caseID string) error
+}
+
 // Owners are the modules that restore and permanently delete their own records,
 // and the modules whose records go with them.
 type Owners struct {
@@ -61,6 +67,8 @@ type Owners struct {
 
 	WithPerson    []PersonDependent
 	WithLifeEvent []LifeEventDependent
+
+	SignOffs SignOffs
 }
 
 // UserFunc reports the authenticated user carried by a request context.
@@ -169,7 +177,10 @@ func (s *Service) runInCase(ctx context.Context, caseID string, fn func(ctx cont
 		if err := s.owners.Cases.RequireNotArchived(ctx, caseID); err != nil {
 			return err
 		}
-		return fn(ctx)
+		if err := fn(ctx); err != nil {
+			return err
+		}
+		return s.owners.SignOffs.RecheckSignOffs(ctx, caseID)
 	})
 }
 

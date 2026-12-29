@@ -491,13 +491,14 @@ func (s *store) DeletionImpact(ctx context.Context, caseID, personID string) (*D
 			(SELECT COUNT(*) FROM visible_documents d
 			 WHERE d.case_id = $1
 			   AND ((d.life_event_id IS NULL AND d.person_id = $2) OR d.life_event_id IN (SELECT id FROM going))),
-			COUNT(l.id), COUNT(l.id) FILTER (WHERE l.root_person_id = c.pursued_root_person_id)
+			COUNT(l.id), COUNT(l.id) FILTER (WHERE l.root_person_id = c.pursued_root_person_id),
+			(SELECT COUNT(*) FROM application_applicants WHERE person_id = $2)
 		FROM cases c
 		LEFT JOIN visible_claim_lines l ON l.case_id = c.id
 			AND l.id IN (SELECT claim_line_id FROM claim_line_members WHERE person_id = $2)
 		WHERE c.id = $1`,
 		caseID, personID,
-	).Scan(&d.LifeEvents, &d.Documents, &d.ClaimLines, &d.PursuedClaimLines)
+	).Scan(&d.LifeEvents, &d.Documents, &d.ClaimLines, &d.PursuedClaimLines, &d.Applications)
 	if err != nil {
 		return nil, fmt.Errorf("deletion impact: %w", err)
 	}
@@ -518,11 +519,12 @@ func (s *store) TrashedDeletionImpact(ctx context.Context, caseID, personID stri
 			(SELECT COUNT(*) FROM documents d WHERE d.person_id = p.id
 			   AND NOT EXISTS (SELECT 1 FROM life_events le
 			                   WHERE le.id = d.life_event_id AND le.spouse_person_id IS NOT NULL)),
-			(SELECT COUNT(*) FROM claim_line_members WHERE person_id = p.id)
+			(SELECT COUNT(*) FROM claim_line_members WHERE person_id = p.id),
+			(SELECT COUNT(*) FROM application_applicants WHERE person_id = p.id)
 		FROM people p
 		WHERE p.id = $2 AND p.case_id = $1 AND p.deleted_at IS NOT NULL`,
 		caseID, personID,
-	).Scan(&d.LifeEvents, &d.Documents, &d.ClaimLines)
+	).Scan(&d.LifeEvents, &d.Documents, &d.ClaimLines, &d.Applications)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, ErrNotFound
 	}

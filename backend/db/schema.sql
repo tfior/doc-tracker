@@ -28,7 +28,10 @@ CREATE TYPE public.activity_action AS ENUM (
     'unarchived',
     'deleted',
     'restored',
-    'permanently_deleted'
+    'permanently_deleted',
+    'signed_off',
+    'sign_off_withdrawn',
+    'sign_off_lapsed'
 );
 
 
@@ -43,7 +46,8 @@ CREATE TYPE public.activity_entity_type AS ENUM (
     'life_event',
     'document',
     'file_attachment',
-    'claim_line'
+    'claim_line',
+    'application'
 );
 
 
@@ -151,6 +155,18 @@ CREATE TYPE public.progress_bucket AS ENUM (
 
 
 --
+-- Name: venue_type; Type: TYPE; Schema: public; Owner: -
+--
+
+CREATE TYPE public.venue_type AS ENUM (
+    'consulate',
+    'comune',
+    'court',
+    'other'
+);
+
+
+--
 -- Name: is_partial_date(text); Type: FUNCTION; Schema: public; Owner: -
 --
 
@@ -210,6 +226,52 @@ CREATE TABLE public.activity_logs (
 
 
 --
+-- Name: application_applicants; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.application_applicants (
+    application_id uuid NOT NULL,
+    person_id uuid NOT NULL,
+    case_id uuid NOT NULL
+);
+
+
+--
+-- Name: application_sign_offs; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.application_sign_offs (
+    id uuid DEFAULT gen_random_uuid() NOT NULL,
+    application_id uuid NOT NULL,
+    signed_off_by uuid NOT NULL,
+    signed_off_at timestamp with time zone DEFAULT now() NOT NULL,
+    note text,
+    basis jsonb NOT NULL,
+    ended_at timestamp with time zone,
+    ended_by uuid,
+    end_reasons jsonb,
+    CONSTRAINT ended_together CHECK ((((ended_at IS NULL) = (ended_by IS NULL)) AND ((ended_at IS NULL) = (end_reasons IS NULL))))
+);
+
+
+--
+-- Name: applications; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.applications (
+    id uuid DEFAULT gen_random_uuid() NOT NULL,
+    case_id uuid NOT NULL,
+    name text NOT NULL,
+    venue_type public.venue_type NOT NULL,
+    venue text,
+    notes text,
+    version integer DEFAULT 1 NOT NULL,
+    created_at timestamp with time zone DEFAULT now() NOT NULL,
+    updated_at timestamp with time zone DEFAULT now() NOT NULL
+);
+
+
+--
 -- Name: case_deletion_records; Type: TABLE; Schema: public; Owner: -
 --
 
@@ -254,6 +316,17 @@ CREATE TABLE public.claim_lines (
     version integer DEFAULT 1 NOT NULL,
     applicant_person_id uuid NOT NULL,
     CONSTRAINT claim_lines_two_people CHECK ((applicant_person_id <> root_person_id))
+);
+
+
+--
+-- Name: document_applications; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.document_applications (
+    document_id uuid NOT NULL,
+    application_id uuid NOT NULL,
+    case_id uuid NOT NULL
 );
 
 
@@ -508,6 +581,30 @@ ALTER TABLE ONLY public.activity_logs
 
 
 --
+-- Name: application_applicants application_applicants_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.application_applicants
+    ADD CONSTRAINT application_applicants_pkey PRIMARY KEY (application_id, person_id);
+
+
+--
+-- Name: application_sign_offs application_sign_offs_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.application_sign_offs
+    ADD CONSTRAINT application_sign_offs_pkey PRIMARY KEY (id);
+
+
+--
+-- Name: applications applications_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.applications
+    ADD CONSTRAINT applications_pkey PRIMARY KEY (id);
+
+
+--
 -- Name: case_deletion_records case_deletion_records_pkey; Type: CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -545,6 +642,14 @@ ALTER TABLE ONLY public.claim_line_members
 
 ALTER TABLE ONLY public.claim_lines
     ADD CONSTRAINT claim_lines_pkey PRIMARY KEY (id);
+
+
+--
+-- Name: document_applications document_applications_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.document_applications
+    ADD CONSTRAINT document_applications_pkey PRIMARY KEY (document_id, application_id);
 
 
 --
@@ -641,6 +746,27 @@ CREATE INDEX activity_logs_user_id_idx ON public.activity_logs USING btree (user
 
 
 --
+-- Name: application_applicants_person_id_idx; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX application_applicants_person_id_idx ON public.application_applicants USING btree (person_id);
+
+
+--
+-- Name: application_sign_offs_application_id_idx; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX application_sign_offs_application_id_idx ON public.application_sign_offs USING btree (application_id);
+
+
+--
+-- Name: applications_case_id_idx; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX applications_case_id_idx ON public.applications USING btree (case_id);
+
+
+--
 -- Name: case_deletion_records_case_id_idx; Type: INDEX; Schema: public; Owner: -
 --
 
@@ -680,6 +806,13 @@ CREATE INDEX claim_lines_case_id_idx ON public.claim_lines USING btree (case_id)
 --
 
 CREATE INDEX claim_lines_deleted_at_idx ON public.claim_lines USING btree (deleted_at) WHERE (deleted_at IS NOT NULL);
+
+
+--
+-- Name: document_applications_application_id_idx; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX document_applications_application_id_idx ON public.document_applications USING btree (application_id);
 
 
 --
@@ -753,6 +886,13 @@ CREATE INDEX life_events_spouse_person_id ON public.life_events USING btree (spo
 
 
 --
+-- Name: one_current_sign_off; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE UNIQUE INDEX one_current_sign_off ON public.application_sign_offs USING btree (application_id) WHERE (ended_at IS NULL);
+
+
+--
 -- Name: people_case_id_idx; Type: INDEX; Schema: public; Owner: -
 --
 
@@ -801,6 +941,62 @@ ALTER TABLE ONLY public.activity_logs
 
 ALTER TABLE ONLY public.activity_logs
     ADD CONSTRAINT activity_logs_user_id_fkey FOREIGN KEY (user_id) REFERENCES public.users(id);
+
+
+--
+-- Name: application_applicants application_applicants_application_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.application_applicants
+    ADD CONSTRAINT application_applicants_application_id_fkey FOREIGN KEY (application_id) REFERENCES public.applications(id) ON DELETE CASCADE;
+
+
+--
+-- Name: application_applicants application_applicants_case_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.application_applicants
+    ADD CONSTRAINT application_applicants_case_id_fkey FOREIGN KEY (case_id) REFERENCES public.cases(id) ON DELETE CASCADE;
+
+
+--
+-- Name: application_applicants application_applicants_person_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.application_applicants
+    ADD CONSTRAINT application_applicants_person_id_fkey FOREIGN KEY (person_id) REFERENCES public.people(id) DEFERRABLE INITIALLY DEFERRED;
+
+
+--
+-- Name: application_sign_offs application_sign_offs_application_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.application_sign_offs
+    ADD CONSTRAINT application_sign_offs_application_id_fkey FOREIGN KEY (application_id) REFERENCES public.applications(id) ON DELETE CASCADE;
+
+
+--
+-- Name: application_sign_offs application_sign_offs_ended_by_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.application_sign_offs
+    ADD CONSTRAINT application_sign_offs_ended_by_fkey FOREIGN KEY (ended_by) REFERENCES public.users(id);
+
+
+--
+-- Name: application_sign_offs application_sign_offs_signed_off_by_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.application_sign_offs
+    ADD CONSTRAINT application_sign_offs_signed_off_by_fkey FOREIGN KEY (signed_off_by) REFERENCES public.users(id);
+
+
+--
+-- Name: applications applications_case_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.applications
+    ADD CONSTRAINT applications_case_id_fkey FOREIGN KEY (case_id) REFERENCES public.cases(id) ON DELETE CASCADE;
 
 
 --
@@ -857,6 +1053,30 @@ ALTER TABLE ONLY public.claim_lines
 
 ALTER TABLE ONLY public.claim_lines
     ADD CONSTRAINT claim_lines_root_person_id_fkey FOREIGN KEY (root_person_id) REFERENCES public.people(id) ON DELETE CASCADE;
+
+
+--
+-- Name: document_applications document_applications_application_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.document_applications
+    ADD CONSTRAINT document_applications_application_id_fkey FOREIGN KEY (application_id) REFERENCES public.applications(id) ON DELETE CASCADE;
+
+
+--
+-- Name: document_applications document_applications_case_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.document_applications
+    ADD CONSTRAINT document_applications_case_id_fkey FOREIGN KEY (case_id) REFERENCES public.cases(id) ON DELETE CASCADE;
+
+
+--
+-- Name: document_applications document_applications_document_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.document_applications
+    ADD CONSTRAINT document_applications_document_id_fkey FOREIGN KEY (document_id) REFERENCES public.documents(id) ON DELETE CASCADE;
 
 
 --

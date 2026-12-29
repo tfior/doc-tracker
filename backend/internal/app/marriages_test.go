@@ -248,7 +248,7 @@ func TestMarriage_StaysWhileEitherSpouseIsActive(t *testing.T) {
 	base := "/api/v1/cases/" + k.c
 	own := e.createDocument(t, k.c, k.giuseppe, "") // goes with Giuseppe
 
-	assert.Equal(t, map[string]any{"life_events": 0.0, "documents": 1.0, "claim_lines": 0.0, "pursued_claim_lines": 0.0},
+	assert.Equal(t, map[string]any{"life_events": 0.0, "documents": 1.0, "claim_lines": 0.0, "pursued_claim_lines": 0.0, "applications": 0.0},
 		e.impact(t, base+"/people/"+k.giuseppe), "the marriage stays with Maria, so it does not go with Giuseppe")
 
 	e.trash(t, base+"/people/"+k.giuseppe)
@@ -263,7 +263,7 @@ func TestMarriage_StaysWhileEitherSpouseIsActive(t *testing.T) {
 	})
 	assert.Equal(t, http.StatusCreated, added.Code, "a document can still be added under the marriage: %s", added.Body.String())
 
-	assert.Equal(t, map[string]any{"life_events": 1.0, "documents": 2.0, "claim_lines": 0.0, "pursued_claim_lines": 0.0},
+	assert.Equal(t, map[string]any{"life_events": 1.0, "documents": 2.0, "claim_lines": 0.0, "pursued_claim_lines": 0.0, "applications": 0.0},
 		e.impact(t, base+"/people/"+k.maria), "with Giuseppe gone, the marriage and its documents go with Maria")
 
 	e.trash(t, base+"/people/"+k.maria)
@@ -311,7 +311,7 @@ func TestMarriage_PermanentlyDeletingTheLinkedSpouse(t *testing.T) {
 	})
 	e.trash(t, base+"/people/"+k.maria)
 
-	assert.Equal(t, map[string]any{"life_events": 1.0, "documents": 0.0, "claim_lines": 0.0, "pursued_claim_lines": 0.0},
+	assert.Equal(t, map[string]any{"life_events": 1.0, "documents": 0.0, "claim_lines": 0.0, "pursued_claim_lines": 0.0, "applications": 0.0},
 		e.impact(t, base+"/people/"+k.maria), "her birth event goes; the marriage does not")
 
 	e.permanentlyDelete(t, base+"/people/"+k.maria)
@@ -336,7 +336,7 @@ func TestMarriage_PermanentlyDeletingTheEventsPerson(t *testing.T) {
 	e.patchPerson(t, k.c, k.giuseppe, map[string]any{"birth_place": "Naples"})
 	e.trash(t, base+"/people/"+k.giuseppe)
 
-	assert.Equal(t, map[string]any{"life_events": 1.0, "documents": 0.0, "claim_lines": 0.0, "pursued_claim_lines": 0.0},
+	assert.Equal(t, map[string]any{"life_events": 1.0, "documents": 0.0, "claim_lines": 0.0, "pursued_claim_lines": 0.0, "applications": 0.0},
 		e.impact(t, base+"/people/"+k.giuseppe), "his birth event goes; the marriage passes to Maria")
 
 	e.permanentlyDelete(t, base+"/people/"+k.giuseppe)

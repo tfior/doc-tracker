@@ -12,17 +12,30 @@ import (
 	"github.com/tfior/doc-tracker/platform"
 )
 
+// SignOffs is what this module needs from the applications module: ending the
+// sign-offs that a change here means no longer apply.
+type SignOffs interface {
+	RecheckSignOffs(ctx context.Context, caseID string) error
+}
+
 type Service struct {
 	store    Store
 	progress ProgressCounter
 	db       *sql.DB
 	log      *activitylog.Service
 	rec      *activitylog.Recorder
+	signOffs SignOffs
 }
 
 func NewService(store Store, db *sql.DB, log *activitylog.Service) *Service {
 	return &Service{store: store, db: db, log: log, rec: log.For("case",
 		func(ctx context.Context, _, caseID string) (string, error) { return store.LogName(ctx, caseID) })}
+}
+
+// SetSignOffs supplies the applications module. It is set after construction
+// because the applications module also depends on this one.
+func (s *Service) SetSignOffs(signOffs SignOffs) {
+	s.signOffs = signOffs
 }
 
 // SetProgressCounter supplies the documents module's progress counts. It is
@@ -169,7 +182,10 @@ func (s *Service) UpdateCase(ctx context.Context, caseID string, input UpdateCas
 		if c, err = s.store.UpdateCase(ctx, caseID, input); err != nil {
 			return err
 		}
-		return s.rec.Record(ctx, caseID, "updated", caseID, activitylog.Diff(before.logFields(), c.logFields()))
+		if err := s.rec.Record(ctx, caseID, "updated", caseID, activitylog.Diff(before.logFields(), c.logFields())); err != nil {
+			return err
+		}
+		return s.signOffs.RecheckSignOffs(ctx, caseID)
 	})
 	return c, err
 }

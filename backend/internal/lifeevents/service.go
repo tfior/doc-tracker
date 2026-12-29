@@ -186,6 +186,12 @@ type DocumentMover interface {
 	MoveEventDocuments(ctx context.Context, caseID, eventID, personID string) error
 }
 
+// SignOffs is what this module needs from the applications module: ending the
+// sign-offs that a change here means no longer apply.
+type SignOffs interface {
+	RecheckSignOffs(ctx context.Context, caseID string) error
+}
+
 type Service struct {
 	store     Store
 	db        *sql.DB
@@ -194,10 +200,17 @@ type Service struct {
 	cases     CaseChecker
 	people    PersonChecker
 	documents DocumentMover
+	signOffs  SignOffs
 }
 
 func NewService(store Store, db *sql.DB, log *activitylog.Service, cases CaseChecker, people PersonChecker) *Service {
 	return &Service{store: store, db: db, log: log, rec: log.For("life_event", store.LogName), cases: cases, people: people}
+}
+
+// SetSignOffs supplies the applications module. It is set after construction
+// because the applications module also depends on this one.
+func (s *Service) SetSignOffs(signOffs SignOffs) {
+	s.signOffs = signOffs
 }
 
 // SetDocumentMover supplies the documents module. It is set after construction
@@ -387,7 +400,10 @@ func (s *Service) UpdateLifeEvent(ctx context.Context, caseID, eventID string, i
 				return err
 			}
 		}
-		return s.rec.Record(ctx, caseID, "updated", eventID, activitylog.Diff(before.logFields(), le.logFields()))
+		if err := s.rec.Record(ctx, caseID, "updated", eventID, activitylog.Diff(before.logFields(), le.logFields())); err != nil {
+			return err
+		}
+		return s.signOffs.RecheckSignOffs(ctx, caseID)
 	})
 	return le, err
 }
@@ -417,7 +433,10 @@ func (s *Service) DeleteLifeEvent(ctx context.Context, caseID, eventID string, v
 		if err := s.people.BumpVersions(ctx, caseID, o.touched); err != nil {
 			return err
 		}
-		return s.rec.Record(ctx, caseID, "deleted", eventID, nil)
+		if err := s.rec.Record(ctx, caseID, "deleted", eventID, nil); err != nil {
+			return err
+		}
+		return s.signOffs.RecheckSignOffs(ctx, caseID)
 	})
 }
 

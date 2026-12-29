@@ -8,7 +8,7 @@ import { useParams } from 'react-router-dom';
 import { Title, Loader, Alert, Button, Group } from '@mantine/core';
 import { useDisclosure } from '@mantine/hooks';
 import type { Document } from '../../api/documents';
-import { documentsQuery, documentStatusesQuery, peopleQuery } from '../../api/queries';
+import { applicationsQuery, documentsQuery, documentStatusesQuery, peopleQuery } from '../../api/queries';
 import ErrorMessage from '../../components/ErrorMessage';
 import { useCaseReadOnly } from '../cases/useCaseReadOnly';
 import DocumentsTable from './DocumentsTable';
@@ -20,6 +20,7 @@ export default function DocumentsPage() {
   const readOnly = useCaseReadOnly(caseId!);
   const docsQuery = useQuery(documentsQuery(caseId!));
   const peopleQ = useQuery(peopleQuery(caseId!));
+  const appsQ = useQuery(applicationsQuery(caseId!));
   const statusesQuery = useQuery(documentStatusesQuery());
 
   const [formOpened, formHandlers] = useDisclosure(false);
@@ -38,8 +39,8 @@ export default function DocumentsPage() {
   }
 
   const people = peopleQ.data?.items ?? [];
-  const isLoading = docsQuery.isLoading || peopleQ.isLoading || statusesQuery.isLoading;
-  const error = docsQuery.error ?? peopleQ.error ?? statusesQuery.error;
+  const isLoading = docsQuery.isLoading || peopleQ.isLoading || appsQ.isLoading || statusesQuery.isLoading;
+  const error = docsQuery.error ?? peopleQ.error ?? appsQ.error ?? statusesQuery.error;
 
   return (
     <>
@@ -60,6 +61,7 @@ export default function DocumentsPage() {
           caseId={caseId!}
           documents={docsQuery.data!.items}
           people={people}
+          applications={appsQ.data!.items}
           statuses={statusesQuery.data!}
           readOnly={readOnly}
           onEdit={openForm}

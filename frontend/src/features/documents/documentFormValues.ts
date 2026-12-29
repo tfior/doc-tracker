@@ -31,6 +31,7 @@ export interface DocumentFormValues {
   notes: string;
   details_checked: boolean;
   for_submission: boolean;
+  limited_to_application_ids: string[];
   phases: Record<Phase, PhaseValues>;
 }
 
@@ -67,6 +68,7 @@ export function documentFormValues(
     notes: doc?.notes ?? '',
     details_checked: doc?.details_checked ?? false,
     for_submission: doc?.for_submission ?? true,
+    limited_to_application_ids: doc?.limited_to_application_ids ?? [],
     phases: phaseValues(doc),
   };
 }
@@ -92,6 +94,7 @@ export function documentInput(v: DocumentFormValues, isNew: boolean): DocumentIn
     notes: v.notes || null,
     details_checked: v.details_checked,
     for_submission: v.for_submission,
+    limited_to_application_ids: v.limited_to_application_ids,
   };
   if (!isNew) {
     for (const phase of PHASES) {

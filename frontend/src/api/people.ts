@@ -44,6 +44,8 @@ export interface PersonDeletionImpact {
   claim_lines: number;
   /** Those among them that the case pursues. */
   pursued_claim_lines: number;
+  /** The applications they are an applicant of. */
+  applications: number;
 }
 
 export function listPeople(caseId: string): Promise<Items<Person>> {

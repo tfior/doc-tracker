@@ -27,6 +27,9 @@ type UpdateDocumentInput struct {
 	Notes              platform.NullString
 	DetailsChecked     *bool
 	ForSubmission      *bool
+	// LimitedTo, when given, is the complete list of applications the document
+	// is for; empty means every one that needs it.
+	LimitedTo *[]string
 
 	// Phases, update only. A status must belong to its phase or to "any".
 	OfficialCopy PhaseInput
@@ -109,7 +112,13 @@ type Document struct {
 	TranslationStatusSince  time.Time   `json:"translation_status_since"`
 	TranslationReference    *string     `json:"translation_reference"`
 
-	// Derived when the document is read; see derive.
+	// LimitedToApplicationIDs are the only applications the document is for;
+	// empty means every one that needs it.
+	LimitedToApplicationIDs []string `json:"limited_to_application_ids"`
+
+	// Derived when the document is read; see Service.derive.
+	UsedByApplicationIDs     []string   `json:"used_by_application_ids"`
+	CopiesRequired           int        `json:"copies_required"`
 	Needed                   bool       `json:"needed"`
 	Readiness                *Readiness `json:"readiness"`
 	OfficialCopyDaysInStatus int        `json:"official_copy_days_in_status"`
@@ -133,6 +142,25 @@ type MovedDocument struct {
 	ID           string
 	Title        string
 	FromPersonID string
+}
+
+// PacketDocument is what the applications module needs to know about a visible
+// Document in the packet.
+type PacketDocument struct {
+	ID        string
+	Title     string
+	PersonID  string
+	SpouseID  string // the linked spouse, for a document of a shared marriage
+	EventDate string // its life event's date, or its start; empty when undated
+	Ready     bool
+	LimitedTo []string
+}
+
+// LimitChange is a document whose limit changed because an application it was
+// limited to is being deleted.
+type LimitChange struct {
+	ID, Title string
+	From, To  []string
 }
 
 // changesRecordedDetails reports whether a save would change any recorded
@@ -168,21 +196,22 @@ func checkedByID(u *UserRef) any {
 func (d *Document) logFields() activitylog.Fields {
 	since := func(t time.Time) string { return t.UTC().Format(time.RFC3339Nano) }
 	return activitylog.Fields{
-		"person_id":            d.PersonID,
-		"life_event_id":        activitylog.Value(d.LifeEventID),
-		"document_type":        d.DocumentType,
-		"title":                d.Title,
-		"issuing_authority":    activitylog.Value(d.IssuingAuthority),
-		"issue_date":           activitylog.Value(d.IssueDate),
-		"registration_date":    activitylog.Value(d.RegistrationDate),
-		"recorded_given_name":  activitylog.Value(d.RecordedGivenName),
-		"recorded_surname":     activitylog.Value(d.RecordedSurname),
-		"recorded_birth_date":  activitylog.Value(d.RecordedBirthDate),
-		"recorded_birth_place": activitylog.Value(d.RecordedBirthPlace),
-		"notes":                activitylog.Value(d.Notes),
-		"details_checked":      d.DetailsChecked,
-		"details_checked_by":   checkedByID(d.DetailsCheckedBy),
-		"for_submission":       d.ForSubmission,
+		"person_id":                  d.PersonID,
+		"life_event_id":              activitylog.Value(d.LifeEventID),
+		"document_type":              d.DocumentType,
+		"title":                      d.Title,
+		"issuing_authority":          activitylog.Value(d.IssuingAuthority),
+		"issue_date":                 activitylog.Value(d.IssueDate),
+		"registration_date":          activitylog.Value(d.RegistrationDate),
+		"recorded_given_name":        activitylog.Value(d.RecordedGivenName),
+		"recorded_surname":           activitylog.Value(d.RecordedSurname),
+		"recorded_birth_date":        activitylog.Value(d.RecordedBirthDate),
+		"recorded_birth_place":       activitylog.Value(d.RecordedBirthPlace),
+		"notes":                      activitylog.Value(d.Notes),
+		"details_checked":            d.DetailsChecked,
+		"details_checked_by":         checkedByID(d.DetailsCheckedBy),
+		"for_submission":             d.ForSubmission,
+		"limited_to_application_ids": d.LimitedToApplicationIDs,
 
 		"official_copy_status":       d.OfficialCopyStatus.Label,
 		"official_copy_status_since": since(d.OfficialCopyStatusSince),

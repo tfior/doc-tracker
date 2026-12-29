@@ -13,6 +13,7 @@ import (
 	"net/http"
 
 	"github.com/tfior/doc-tracker/internal/activitylog"
+	"github.com/tfior/doc-tracker/internal/applications"
 	"github.com/tfior/doc-tracker/internal/auth"
 	"github.com/tfior/doc-tracker/internal/cases"
 	"github.com/tfior/doc-tracker/internal/claimlines"
@@ -46,6 +47,13 @@ func NewHandler(db *sql.DB) http.Handler {
 	peopleSvc.SetVitalEvents(lifeEventsSvc)
 	claimLinesSvc := claimlines.NewService(claimlines.NewStore(db), db, actlogSvc, casesSvc, peopleSvc)
 	peopleSvc.SetClaimLines(claimLinesSvc)
+	applicationsSvc := applications.NewService(applications.NewStore(db), db, actlogSvc, casesSvc, peopleSvc,
+		applicationDocuments{documentsSvc}, auth.UserIDFromContext)
+	documentsSvc.SetApplications(applicationsSvc)
+	lifeEventsSvc.SetSignOffs(applicationsSvc)
+	peopleSvc.SetSignOffs(applicationsSvc)
+	claimLinesSvc.SetSignOffs(applicationsSvc)
+	casesSvc.SetSignOffs(applicationsSvc)
 	trashSvc := trash.NewService(trash.NewStore(db), db, trash.Owners{
 		Cases:      casesSvc,
 		People:     peopleSvc,
@@ -54,8 +62,10 @@ func NewHandler(db *sql.DB) http.Handler {
 		Documents:  documentsSvc,
 		ClaimLines: claimLinesSvc,
 
-		WithPerson:    []trash.PersonDependent{peopleSvc, lifeEventsSvc, documentsSvc, claimLinesSvc},
+		WithPerson:    []trash.PersonDependent{peopleSvc, lifeEventsSvc, documentsSvc, claimLinesSvc, applicationsSvc},
 		WithLifeEvent: []trash.LifeEventDependent{documentsSvc},
+
+		SignOffs: applicationsSvc,
 	}, auth.UserIDFromContext)
 
 	for _, r := range []platform.RouteRegistrar{
@@ -65,6 +75,7 @@ func NewHandler(db *sql.DB) http.Handler {
 		claimlines.NewHandler(claimLinesSvc),
 		lifeevents.NewHandler(lifeEventsSvc),
 		documents.NewHandler(documentsSvc),
+		applications.NewHandler(applicationsSvc),
 		trash.NewHandler(trashSvc),
 	} {
 		r.RegisterRoutes(mux)
@@ -85,6 +96,22 @@ func (p progressCounter) Progress(ctx context.Context, caseIDs []string) (map[st
 	out := make(map[string]cases.Progress, len(counts))
 	for id, c := range counts {
 		out[id] = cases.Progress{Ready: c.Ready, InProgress: c.InProgress, NotStarted: c.NotStarted}
+	}
+	return out, nil
+}
+
+// applicationDocuments gives the applications service the documents service's
+// packet documents in the applications module's own type.
+type applicationDocuments struct{ *documents.Service }
+
+func (d applicationDocuments) PacketDocuments(ctx context.Context, caseID string) ([]applications.PacketDocument, error) {
+	docs, err := d.Service.PacketDocuments(ctx, caseID)
+	if err != nil {
+		return nil, err
+	}
+	out := make([]applications.PacketDocument, len(docs))
+	for i, doc := range docs {
+		out[i] = applications.PacketDocument(doc)
 	}
 	return out, nil
 }

@@ -40,6 +40,9 @@ type Store interface {
 	Restore(ctx context.Context, caseID, id string) error
 	PermanentDelete(ctx context.Context, caseID, id string) error
 	PacketStates(ctx context.Context, caseIDs []string) (map[string][]packetState, error)
+	PacketDocuments(ctx context.Context, caseID string) ([]PacketDocument, error)
+	SetLimit(ctx context.Context, caseID, docID string, applicationIDs []string) error
+	RemoveApplication(ctx context.Context, caseID, applicationID string) ([]LimitChange, error)
 }
 
 type store struct {
@@ -65,6 +68,7 @@ const selectDocuments = `
 		am.id::text, am.label, am.phase::text, am.progress_bucket::text, d.amendment_status_since, d.amendment_reference,
 		ap.id::text, ap.label, ap.phase::text, ap.progress_bucket::text, d.apostille_status_since, d.apostille_reference,
 		tr.id::text, tr.label, tr.phase::text, tr.progress_bucket::text, d.translation_status_since, d.translation_reference,
+		ARRAY(SELECT da.application_id::text FROM document_applications da WHERE da.document_id = d.id ORDER BY da.application_id),
 		d.version, d.created_at, d.updated_at
 	FROM documents d
 	JOIN document_statuses oc ON oc.id = d.official_copy_status_id
@@ -351,6 +355,7 @@ func scanDocument(scan func(...any) error) (*Document, error) {
 		&d.ApostilleStatusSince, &apRef,
 		&d.TranslationStatus.ID, &d.TranslationStatus.Label, &d.TranslationStatus.Phase, &d.TranslationStatus.ProgressBucket,
 		&d.TranslationStatusSince, &trRef,
+		(*pq.StringArray)(&d.LimitedToApplicationIDs),
 		&d.Version, &d.CreatedAt, &d.UpdatedAt,
 	); err != nil {
 		return nil, err
@@ -645,4 +650,89 @@ func (s *store) PacketStates(ctx context.Context, caseIDs []string) (map[string]
 		return nil, fmt.Errorf("iterate packet states: %w", err)
 	}
 	return out, nil
+}
+
+// PacketDocuments returns a case's visible Documents in the packet, oldest
+// record first.
+func (s *store) PacketDocuments(ctx context.Context, caseID string) ([]PacketDocument, error) {
+	rows, err := platform.Conn(ctx, s.db).QueryContext(ctx, `
+		SELECT d.id::text, d.title, d.person_id::text, COALESCE(le.spouse_person_id::text, ''), COALESCE(le.event_date, ''),
+			ARRAY(SELECT da.application_id::text FROM document_applications da WHERE da.document_id = d.id),
+			COALESCE(oc.system_key, ''), d.for_submission, d.details_checked,
+			oc.progress_bucket::text, am.progress_bucket::text, ap.progress_bucket::text, tr.progress_bucket::text
+		FROM documents d
+		JOIN visible_documents v ON v.id = d.id
+		LEFT JOIN life_events le ON le.id = d.life_event_id
+		JOIN document_statuses oc ON oc.id = d.official_copy_status_id
+		JOIN document_statuses am ON am.id = d.amendment_status_id
+		JOIN document_statuses ap ON ap.id = d.apostille_status_id
+		JOIN document_statuses tr ON tr.id = d.translation_status_id
+		WHERE d.case_id = $1
+		ORDER BY d.created_at, d.id`, caseID)
+	if err != nil {
+		return nil, fmt.Errorf("query packet documents: %w", err)
+	}
+	defer rows.Close()
+
+	docs := []PacketDocument{}
+	for rows.Next() {
+		var d PacketDocument
+		var ocKey string
+		var forSubmission, checked bool
+		var buckets [4]string
+		if err := rows.Scan(&d.ID, &d.Title, &d.PersonID, &d.SpouseID, &d.EventDate, (*pq.StringArray)(&d.LimitedTo),
+			&ocKey, &forSubmission, &checked, &buckets[0], &buckets[1], &buckets[2], &buckets[3]); err != nil {
+			return nil, fmt.Errorf("scan packet document: %w", err)
+		}
+		if status, ok := statusOf(packetStateOf(ocKey, forSubmission, checked, buckets)); ok {
+			d.Ready = status == ReadinessReady
+			docs = append(docs, d)
+		}
+	}
+	return docs, rows.Err()
+}
+
+// SetLimit replaces the applications a document is limited to.
+func (s *store) SetLimit(ctx context.Context, caseID, docID string, applicationIDs []string) error {
+	conn := platform.Conn(ctx, s.db)
+	if _, err := conn.ExecContext(ctx, `DELETE FROM document_applications WHERE document_id = $1`, docID); err != nil {
+		return fmt.Errorf("clear document limit: %w", err)
+	}
+	if _, err := conn.ExecContext(ctx, `
+		INSERT INTO document_applications (document_id, application_id, case_id)
+		SELECT DISTINCT $1::uuid, application_id, $3::uuid FROM unnest($2::uuid[]) AS application_id`,
+		docID, pq.Array(applicationIDs), caseID); err != nil {
+		return fmt.Errorf("set document limit: %w", err)
+	}
+	return nil
+}
+
+// RemoveApplication removes an application from the limit of every document,
+// trashed ones included, and returns the documents it changed.
+func (s *store) RemoveApplication(ctx context.Context, caseID, applicationID string) ([]LimitChange, error) {
+	rows, err := platform.Conn(ctx, s.db).QueryContext(ctx, `
+		WITH removed AS (
+			DELETE FROM document_applications WHERE case_id = $1 AND application_id = $2 RETURNING document_id
+		)
+		UPDATE documents d SET updated_at = NOW(), version = version + 1
+		FROM removed WHERE d.id = removed.document_id
+		RETURNING d.id::text, d.title,
+			ARRAY(SELECT da.application_id::text FROM document_applications da WHERE da.document_id = d.id ORDER BY da.application_id),
+			ARRAY(SELECT da.application_id::text FROM document_applications da
+			      WHERE da.document_id = d.id AND da.application_id <> $2 ORDER BY da.application_id)`,
+		caseID, applicationID)
+	if err != nil {
+		return nil, fmt.Errorf("remove application from document limits: %w", err)
+	}
+	defer rows.Close()
+	var changed []LimitChange
+	for rows.Next() {
+		var c LimitChange
+		// The statement still sees the rows it deletes, so From includes them.
+		if err := rows.Scan(&c.ID, &c.Title, (*pq.StringArray)(&c.From), (*pq.StringArray)(&c.To)); err != nil {
+			return nil, fmt.Errorf("scan document limit: %w", err)
+		}
+		changed = append(changed, c)
+	}
+	return changed, rows.Err()
 }

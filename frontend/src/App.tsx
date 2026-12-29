@@ -14,6 +14,7 @@ import PeoplePage from './features/people/PeoplePage';
 import DocumentsPage from './features/documents/DocumentsPage';
 import LifeEventsPage from './features/life-events/LifeEventsPage';
 import ClaimLinesPage from './features/claim-lines/ClaimLinesPage';
+import ApplicationsPage from './features/applications/ApplicationsPage';
 import TrashPage from './features/trash/TrashPage';
 import GlobalTrashPage from './features/trash/GlobalTrashPage';
 import ErrorBoundary from './components/ErrorBoundary';
@@ -29,6 +30,7 @@ function CaseNav() {
         <Anchor component={Link} to={`/cases/${caseId}/life-events`} size="sm">Life Events</Anchor>
         <Anchor component={Link} to={`/cases/${caseId}/documents`} size="sm">Documents</Anchor>
         <Anchor component={Link} to={`/cases/${caseId}/claim-lines`} size="sm">Claim Lines</Anchor>
+        <Anchor component={Link} to={`/cases/${caseId}/applications`} size="sm">Applications</Anchor>
         <Anchor component={Link} to={`/cases/${caseId}/trash`} size="sm">Trash</Anchor>
       </Group>
       <ArchivedBanner caseId={caseId!} />
@@ -114,6 +116,10 @@ export default function App() {
             <Route
               path="/cases/:caseId/claim-lines"
               element={<><CaseNav /><ClaimLinesPage /></>}
+            />
+            <Route
+              path="/cases/:caseId/applications"
+              element={<><CaseNav /><ApplicationsPage /></>}
             />
             <Route
               path="/cases/:caseId/trash"

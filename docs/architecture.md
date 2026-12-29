@@ -123,9 +123,9 @@ The structure is consistent regardless of module size. This makes AI-assisted de
 | `cases` | Case lifecycle and status; whether a Case is active | |
 | `people` | Person records, PersonRelationship; whether a Person is active | |
 | `claimlines` | ClaimLine records, their paths and status, and which are pursued | |
-| `applications` *(planned)* | Application records and their applicants; deriving an Application's Documents from each applicant's pursued claim line, its status, and copies required | Uses `people`, `cases`, and `documents` through interfaces |
+| `applications` *(planned)* | Application records and their applicants, ApplicationSignOff; deriving an Application's Documents from each applicant's pursued claim line, its status, and copies required | Uses `people`, `cases`, and `documents` through interfaces. Modules whose changes can end a sign-off ask it, through an interface, to recheck the Case in the same transaction |
 | `lifeevents` | LifeEvent records, including shared marriages; whether a LifeEvent is active | |
-| `documents` | Document records, DocumentNamedPerson, FileAttachment, readiness; also hosts `GET /api/v1/document-statuses` until custom status management warrants its own package | Uses `storage` through an interface *(planned)* |
+| `documents` | Document records, DocumentNamedPerson, DocumentApplication, FileAttachment, readiness; also hosts `GET /api/v1/document-statuses` until custom status management warrants its own package | Uses `storage` through an interface *(planned)* |
 | `trash` | Trash listing, the 30-day purge, CaseDeletionRecord; coordinates restore and permanent delete | Owns no entity tables. Asks each owning module to restore or delete its own records |
 | `storage` *(planned)* | File upload/download, object storage abstraction | Imports nothing internal |
 | `exports` *(planned)* | ZIP assembly, generated file names, the manifest, export downloads | Uses `applications`, `documents`, and `storage` through interfaces |

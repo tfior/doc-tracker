@@ -3,7 +3,8 @@
  * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
 
 import { useState } from 'react';
-import { Stack, Group, TextInput, Select, Checkbox, Divider } from '@mantine/core';
+import { Stack, Group, TextInput, Select, MultiSelect, Checkbox, Divider } from '@mantine/core';
+import type { Application } from '../../api/applications';
 import type { DocumentStatus } from '../../api/documents';
 import { isEventOf, type LifeEvent } from '../../api/lifeevents';
 import type { Person } from '../../api/people';
@@ -24,7 +25,7 @@ import {
 const SHOWN_FIELDS: string[] = [
   'person_id', 'life_event_id', 'document_type', 'title', 'issuing_authority', 'issue_date',
   'registration_date', 'recorded_given_name', 'recorded_surname', 'recorded_birth_date',
-  'recorded_birth_place', 'notes', 'details_checked', 'for_submission',
+  'recorded_birth_place', 'notes', 'details_checked', 'for_submission', 'limited_to_application_ids',
   ...PHASES.flatMap((p) => [phaseStatusField(p), phaseSinceField(p), phaseReferenceField(p)]),
 ];
 
@@ -38,6 +39,9 @@ interface DocumentFormProps {
   people: Person[];
   lifeEvents: LifeEvent[];
   statuses: DocumentStatus[];
+  applications: Application[];
+  /** How many copies it needs and for which applications, as saved; null when new. */
+  copies: string | null;
   /** Hides the person field; the document stays with its person. */
   hidePerson: boolean;
   /** Hides the life event field; the document stays with its event. */
@@ -50,7 +54,7 @@ interface DocumentFormProps {
 }
 
 export default function DocumentForm({
-  initial, checked, isNew, readOnly, people, lifeEvents, statuses, hidePerson, hideLifeEvent,
+  initial, checked, isNew, readOnly, people, lifeEvents, statuses, applications, copies, hidePerson, hideLifeEvent,
   saving, error, onSubmit, onCancel, onReload,
 }: DocumentFormProps) {
   const [values, setValues] = useState(initial);
@@ -268,11 +272,22 @@ export default function DocumentForm({
           onChange={(e) => set('for_submission', e.currentTarget.checked)}
           error={errors.for_submission}
         />
+        {applications.length > 0 && (
+          <MultiSelect
+            label="Only for these applications"
+            description={`Leave empty to use it in every application that needs it.${copies ? ` As saved: ${copies}.` : ''}`}
+            data={applications.map((a) => ({ value: a.id, label: a.name }))}
+            value={values.limited_to_application_ids}
+            onChange={(v) => set('limited_to_application_ids', v)}
+            error={errors.limited_to_application_ids}
+          />
+        )}
       </FormFields>
       <ErrorMessage
         error={error}
         shownFields={SHOWN_FIELDS.filter((f) =>
-          !(hidePerson && f === 'person_id') && !(hideLifeEvent && f === 'life_event_id'))}
+          !(hidePerson && f === 'person_id') && !(hideLifeEvent && f === 'life_event_id')
+          && !(applications.length === 0 && f === 'limited_to_application_ids'))}
         onReload={onReload}
       />
       <FormButtons

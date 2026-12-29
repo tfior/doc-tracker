@@ -70,6 +70,11 @@ export interface Document {
   translation_days_in_status: number;
   /** Null unless the issue date is a full date. */
   copy_age_days: number | null;
+  /** The only applications it is for. Empty means every one that needs it. */
+  limited_to_application_ids: string[];
+  /** The applications it is part of, each of which needs its own copy. */
+  used_by_application_ids: string[];
+  copies_required: number;
   version: number;
   created_at: string;
   updated_at: string;
@@ -100,6 +105,7 @@ export interface DocumentInput {
   /** Sending true with a changed recorded detail records a new check; changing one without it clears the check. */
   details_checked?: boolean;
   for_submission?: boolean;
+  limited_to_application_ids?: string[];
   official_copy_status_id?: string;
   amendment_status_id?: string;
   apostille_status_id?: string;

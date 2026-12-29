@@ -428,7 +428,7 @@ func TestDeletionImpact(t *testing.T) {
 	t.Run("person", func(t *testing.T) {
 		rec := e.c.Do("GET", "/api/v1/cases/"+c+"/people/"+p+"/deletion-impact", nil)
 		require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
-		assert.Equal(t, map[string]any{"life_events": 2.0, "documents": 3.0, "claim_lines": 1.0, "pursued_claim_lines": 0.0}, decode(t, rec))
+		assert.Equal(t, map[string]any{"life_events": 2.0, "documents": 3.0, "claim_lines": 1.0, "pursued_claim_lines": 0.0, "applications": 0.0}, decode(t, rec))
 	})
 	t.Run("life event", func(t *testing.T) {
 		rec := e.c.Do("GET", "/api/v1/cases/"+c+"/life-events/"+ev1+"/deletion-impact", nil)
@@ -475,7 +475,7 @@ func TestDeletionImpact_TrashedPersonCountsEverythingPermanentlyDeleted(t *testi
 	e.trash(t, base+"/people/"+p)
 
 	got := e.impact(t, base+"/people/"+p)
-	assert.Equal(t, map[string]any{"life_events": 2.0, "documents": 4.0, "claim_lines": 2.0, "pursued_claim_lines": 0.0}, got)
+	assert.Equal(t, map[string]any{"life_events": 2.0, "documents": 4.0, "claim_lines": 2.0, "pursued_claim_lines": 0.0, "applications": 0.0}, got)
 
 	e.permanentlyDelete(t, base+"/people/"+p)
 	assert.Len(t, e.permanentlyDeleted(t, c, "life_event"), int(got["life_events"].(float64)), "life events removed")
@@ -520,7 +520,7 @@ func TestDeletionImpact_ActiveRecordLeavesOutTrashedChildren(t *testing.T) {
 	e.trash(t, base+"/documents/"+d2)
 	e.trash(t, base+"/life-events/"+ev2)
 
-	assert.Equal(t, map[string]any{"life_events": 1.0, "documents": 1.0, "claim_lines": 1.0, "pursued_claim_lines": 0.0}, e.impact(t, base+"/people/"+p))
+	assert.Equal(t, map[string]any{"life_events": 1.0, "documents": 1.0, "claim_lines": 1.0, "pursued_claim_lines": 0.0, "applications": 0.0}, e.impact(t, base+"/people/"+p))
 	assert.Equal(t, map[string]any{"documents": 1.0}, e.impact(t, base+"/life-events/"+ev1))
 }
 

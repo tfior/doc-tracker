@@ -272,7 +272,7 @@ After this milestone the app answers "what is still outstanding on this case?".
 - A case can be put on hold, completed, and archived; an archived case cannot be changed
 - A case pursues one root ancestor, which can change at any time, and each applicant's claim line to it is the one pursued
 - Each claim line records the exact path from root ancestor to applicant
-- Applicants are grouped into applications, each showing the documents it needs and whether it is ready for submission
+- Applicants are grouped into applications, each showing the documents it needs and whether it is ready for review or signed off for submission
 - The case list can be filtered by status and searched by title
 
 ### Backend
@@ -287,7 +287,9 @@ After this milestone the app answers "what is still outstanding on this case?".
 - [ ] `applications` module: applications and their applicants
 - [ ] An application's documents, from each applicant's pursued claim line, each counted once
 - [ ] An applicant without a pursued claim line is reported
-- [ ] Application status, with the number of documents ready out of the total
+- [ ] Application status: preparing or ready for review, with the number of documents ready out of the total
+- [ ] Sign-off: recorded with its user, a note when a claim line is not eligible, withdrawn by a user, and lapsing when what was reviewed changes
+- [ ] A document can be limited to chosen applications
 - [ ] Copies required on every document
 
 ### Frontend
@@ -296,6 +298,9 @@ After this milestone the app answers "what is still outstanding on this case?".
 - [x] Case list: status filter, archived view, title search, progress beside each case
 - [x] Claim Lines screen grouped by applicant: choose the case's pursued root ancestor, show each applicant's pursued line, with lines to other ancestors dimmed, and choose a path when more than one exists
 - [ ] Applications screen: create and edit applications; each shows its documents in packet order with their readiness and the age of each copy
+- [ ] Sign off and withdraw, with the warning and note visible wherever the status is shown
+- [ ] Case overview lists each application with its status
+- [ ] Documents show the copies required and the applications they are for, and can be limited to chosen applications
 - [ ] Deleting an application warns that it is permanent
 
 ---
