@@ -70,6 +70,44 @@ export function formatShortDate(value: string): string {
   return day ? `${day} ${monthName} ${year}` : `${monthName} ${year}`;
 }
 
+/**
+ * Reads a date typed as text: "4 Mar 1921", "March 4, 1921", "Mar 1921",
+ * "1921" or "1921-03-04". Returns the partial date, or why it was refused. A
+ * date typed only in numbers is refused, because 4/3/1921 is April to some and
+ * March to others.
+ */
+export function parseTypedDate(text: string): { value: string } | { error: string } {
+  const typed = text.trim().toLowerCase().replace(/([a-z])\./g, '$1').replace(/\s+/g, ' ');
+  const iso = /^(\d{4})(?:-(\d{1,2})(?:-(\d{1,2}))?)?$/.exec(typed);
+  const dayFirst = /^(?:(\d{1,2})[ -]?)?([a-z]{3,})[ -]?(\d{4})$/.exec(typed);
+  const monthFirst = /^([a-z]{3,}) (\d{1,2})(?:, ?| )(\d{4})$/.exec(typed);
+
+  let year: string, month: number | null, day: string | undefined;
+  if (iso) {
+    [year, month, day] = [iso[1], iso[2] ? Number(iso[2]) : null, iso[3]];
+  } else if (dayFirst) {
+    [year, month, day] = [dayFirst[3], monthNumber(dayFirst[2]), dayFirst[1]];
+  } else if (monthFirst) {
+    [year, month, day] = [monthFirst[3], monthNumber(monthFirst[1]), monthFirst[2]];
+  } else if (/^\d{1,4}[/.-]\d{1,2}[/.-]\d{1,4}$/.test(typed)) {
+    return { error: 'Type the month as a word, such as 4 Mar 1921. In numbers, the day and month can be mistaken for each other.' };
+  } else {
+    return { error: 'Type a date such as 4 Mar 1921, Mar 1921 or 1921.' };
+  }
+
+  if (!isFourDigitYear(year)) return { error: 'Type the year with four digits.' };
+  if (month !== null && (month < 1 || month > 12)) return { error: 'There is no such month.' };
+  if (month !== null && day && (Number(day) < 1 || Number(day) > daysInMonth(Number(year), month))) {
+    return { error: 'There is no such day in that month.' };
+  }
+  return { value: partialDate({ year, month: month === null ? '' : String(month), day: day ?? '' })! };
+}
+
+/** The month a word of three letters or more begins the name of, or 0. */
+function monthNumber(word: string): number {
+  return MONTHS.findIndex((m) => m.toLowerCase().startsWith(word)) + 1;
+}
+
 export const QUALIFIER_OPTIONS: { value: DateQualifier; label: string }[] = [
   { value: 'exact', label: 'Exactly' },
   { value: 'about', label: 'About' },
