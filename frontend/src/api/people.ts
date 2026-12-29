@@ -40,7 +40,10 @@ export interface PersonInput {
 export interface PersonDeletionImpact {
   life_events: number;
   documents: number;
+  /** The claim lines whose path includes the person. */
   claim_lines: number;
+  /** Those among them that the case pursues. */
+  pursued_claim_lines: number;
 }
 
 export function listPeople(caseId: string): Promise<Items<Person>> {

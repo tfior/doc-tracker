@@ -52,13 +52,14 @@ type TrashedDocument struct {
 }
 
 type TrashedClaimLine struct {
-	ID           string    `json:"id"`
-	CaseID       string    `json:"case_id"`
-	RootPersonID string    `json:"root_person_id"`
-	Status       string    `json:"status"`
-	CreatedAt    time.Time `json:"created_at"`
-	UpdatedAt    time.Time `json:"updated_at"`
-	DeletedAt    time.Time `json:"deleted_at"`
+	ID                string    `json:"id"`
+	CaseID            string    `json:"case_id"`
+	ApplicantPersonID string    `json:"applicant_person_id"`
+	RootPersonID      string    `json:"root_person_id"`
+	Status            string    `json:"status"`
+	CreatedAt         time.Time `json:"created_at"`
+	UpdatedAt         time.Time `json:"updated_at"`
+	DeletedAt         time.Time `json:"deleted_at"`
 }
 
 type CaseTrash struct {

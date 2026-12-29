@@ -14,6 +14,11 @@ export function personName(id: string, people: Person[]) {
   return p ? fullName(p) : '—';
 }
 
+/** The names along a claim line's path, from the root ancestor to the applicant. */
+export function pathNames(path: string[], people: Person[]) {
+  return path.map((id) => personName(id, people)).join(' → ');
+}
+
 export function personOptions(people: Person[]) {
   return people.map((p) => ({ value: p.id, label: fullName(p) }));
 }

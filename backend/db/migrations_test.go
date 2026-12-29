@@ -412,3 +412,45 @@ func TestMigration_CaseStatuses(t *testing.T) {
 		}
 	}
 }
+
+// Scenario 25 (claim line paths): a claim line saved without an applicant has
+// no path to work out, so the migration stops and changes nothing. Without one,
+// a case's root ancestor carries over under its new name.
+func TestMigration_ClaimLinesWithoutApplicantStop(t *testing.T) {
+	db, m := migrateTo(t, 16)
+
+	var caseID, personID string
+	require.NoError(t, db.QueryRow(`INSERT INTO cases (title) VALUES ('Rossi') RETURNING id`).Scan(&caseID))
+	require.NoError(t, db.QueryRow(
+		`INSERT INTO people (case_id, first_name, last_name) VALUES ($1, 'Giuseppe', 'Rossi') RETURNING id`,
+		caseID).Scan(&personID))
+	_, err := db.Exec(`INSERT INTO claim_lines (case_id, root_person_id) VALUES ($1, $2)`, caseID, personID)
+	require.NoError(t, err)
+
+	err = m.Up()
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "claim lines exist")
+	var kept int
+	require.NoError(t, db.QueryRow(`SELECT COUNT(primary_root_person_id) + COUNT(*) FROM cases`).Scan(&kept))
+	assert.Equal(t, 1, kept, "the old column is still there")
+	require.NoError(t, db.QueryRow(`SELECT COUNT(*) FROM claim_lines WHERE root_person_id = $1`, personID).Scan(&kept))
+	assert.Equal(t, 1, kept)
+}
+
+func TestMigration_PursuedRootCarriedForward(t *testing.T) {
+	db, m := migrateTo(t, 16)
+
+	var caseID, personID string
+	require.NoError(t, db.QueryRow(`INSERT INTO cases (title) VALUES ('Rossi') RETURNING id`).Scan(&caseID))
+	require.NoError(t, db.QueryRow(
+		`INSERT INTO people (case_id, first_name, last_name) VALUES ($1, 'Giuseppe', 'Rossi') RETURNING id`,
+		caseID).Scan(&personID))
+	_, err := db.Exec(`UPDATE cases SET primary_root_person_id = $2 WHERE id = $1`, caseID, personID)
+	require.NoError(t, err)
+
+	up(t, m)
+
+	var root string
+	require.NoError(t, db.QueryRow(`SELECT pursued_root_person_id FROM cases WHERE id = $1`, caseID).Scan(&root))
+	assert.Equal(t, personID, root)
+}

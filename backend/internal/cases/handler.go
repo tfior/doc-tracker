@@ -114,10 +114,11 @@ func (h *Handler) createCase(w http.ResponseWriter, r *http.Request) {
 
 func (h *Handler) updateCase(w http.ResponseWriter, r *http.Request) {
 	var body struct {
-		Version *int                `json:"version"`
-		Title   *string             `json:"title"`
-		Status  *string             `json:"status"`
-		Notes   platform.NullString `json:"notes"`
+		Version             *int                `json:"version"`
+		Title               *string             `json:"title"`
+		Status              *string             `json:"status"`
+		Notes               platform.NullString `json:"notes"`
+		PursuedRootPersonID platform.NullString `json:"pursued_root_person_id"`
 	}
 	if err := platform.Decode(r, &body); err != nil {
 		respondError(w, r, err)
@@ -131,12 +132,16 @@ func (h *Handler) updateCase(w http.ResponseWriter, r *http.Request) {
 	if body.Status != nil {
 		v.OneOf("status", *body.Status, validStatuses)
 	}
+	if root := body.PursuedRootPersonID; root.Valid && !platform.IsID(root.Value) {
+		v.Add("pursued_root_person_id", "invalid_id", "This is not a valid ID.")
+	}
 	if err := v.Err(); err != nil {
 		respondError(w, r, err)
 		return
 	}
 	c, err := h.svc.UpdateCase(r.Context(), r.PathValue("caseId"), UpdateCaseInput{
 		Version: *body.Version, Title: body.Title, Status: body.Status, Notes: body.Notes,
+		PursuedRootPersonID: body.PursuedRootPersonID,
 	})
 	if err != nil {
 		respondError(w, r, err)

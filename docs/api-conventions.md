@@ -40,7 +40,7 @@ Resources are nested under their owning case.
 - Files and exports are case-scoped for the same reason. No file is addressable by its ID alone
 - `PersonRelationship` is managed through the people endpoints, not a separate route
 - `DocumentNamedPerson` entries are part of their Document, read and written with it, not a separate route
-- A ClaimLine's members are part of it, returned with it, not a separate route. A ClaimLine is created with an applicant and a root ancestor. When more than one path exists between them, the request must also give `path`, the person IDs in order; without it, the request is refused with the available paths listed
+- A ClaimLine's members are part of it, returned as `path`: the person IDs in order, from the root ancestor to the applicant. A ClaimLine is created with `applicant_person_id` and `root_person_id`. When more than one path exists between them, the request must also give `path`; without it, the request is refused with `409 path_required`, and the error's `paths` lists those available
 - An Application's applicants are part of the Application, read and written with it, not a separate route
 - The Application Files export is a sub-resource of its Application. The All Files export is a sub-resource of the case. Neither is top-level
 - `GET /api/v1/cases` accepts `?status=` (`in_progress`, `on_hold`, `complete`), `?archived=true` to list archived cases instead of current ones, and `?q=` to search by title
@@ -125,6 +125,7 @@ This prevents one user's save from silently overwriting another's.
 
 Responses include every derived value the interface needs. Clients do not recompute them.
 
+- Every ClaimLine carries `pursued`.
 - Every Document carries `needed`. Every Document in the packet (for submission and needed) carries `readiness`: its status, the stage it is waiting on, when it started waiting and for how many days, and the reasons it is not ready. A Document outside the packet has `readiness: null`. Reasons are machine-readable codes; the frontend supplies the wording.
 
   ```json
@@ -198,6 +199,7 @@ Validation errors also list each field at fault, with a message a user can act o
 | `forbidden` | 403 | Session valid but action not permitted |
 | `version_conflict` | 409 | The resource changed since the client read it |
 | `conflict` | 409 | A rule the current state forbids, such as a duplicate or a family-link loop |
+| `path_required` | 409 | More than one path exists; the request must choose one |
 | `internal` | 500 | Unexpected server error |
 
 ## Authentication

@@ -8,6 +8,7 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"strings"
 
 	"github.com/tfior/doc-tracker/internal/activitylog"
 	"github.com/tfior/doc-tracker/platform"
@@ -17,6 +18,14 @@ import (
 type CaseChecker interface {
 	RequireVisible(ctx context.Context, caseID string) error
 	RequireActive(ctx context.Context, caseID string) error
+	LockActive(ctx context.Context, caseID string) error
+	ClearUnusedRoot(ctx context.Context, caseID string) error
+}
+
+// ClaimLines is what this module needs from the claimlines module: the names
+// of the claim lines, other than trashed ones, whose path uses a parent link.
+type ClaimLines interface {
+	LinesUsingLink(ctx context.Context, caseID, childID, parentID string) ([]string, error)
 }
 
 // VitalEvents is what this module needs from the lifeevents module: a
@@ -33,6 +42,7 @@ type Service struct {
 	rec    *activitylog.Recorder
 	cases  CaseChecker
 	events VitalEvents
+	lines  ClaimLines
 }
 
 func NewService(store Store, db *sql.DB, log *activitylog.Service, cases CaseChecker) *Service {
@@ -43,6 +53,12 @@ func NewService(store Store, db *sql.DB, log *activitylog.Service, cases CaseChe
 // because the lifeevents module also depends on this one.
 func (s *Service) SetVitalEvents(events VitalEvents) {
 	s.events = events
+}
+
+// SetClaimLines supplies the claimlines module. It is set after construction
+// because the claimlines module also depends on this one.
+func (s *Service) SetClaimLines(lines ClaimLines) {
+	s.lines = lines
 }
 
 // setVitalEvents writes the person's birth and death through their life events.
@@ -167,10 +183,13 @@ func (s *Service) UpdatePerson(ctx context.Context, caseID, personID string, inp
 	return p, err
 }
 
+// DeletePerson moves a person to the trash. That hides the claim lines whose
+// path includes them, so the case may no longer have a line to the root
+// ancestor it pursues.
 func (s *Service) DeletePerson(ctx context.Context, caseID, personID string, version int) error {
 	return platform.WithTx(ctx, s.db, func(ctx context.Context) error {
-		if err := s.requireCase(ctx, caseID); err != nil {
-			return err
+		if err := s.cases.LockActive(ctx, caseID); err != nil {
+			return platform.MapNotFound(err, ErrNotFound)
 		}
 		if err := s.store.LockVisible(ctx, caseID, personID); err != nil {
 			return err
@@ -185,7 +204,10 @@ func (s *Service) DeletePerson(ctx context.Context, caseID, personID string, ver
 		if err := s.store.DeletePerson(ctx, caseID, personID); err != nil {
 			return err
 		}
-		return s.rec.Record(ctx, caseID, "deleted", personID, nil)
+		if err := s.rec.Record(ctx, caseID, "deleted", personID, nil); err != nil {
+			return err
+		}
+		return s.cases.ClearUnusedRoot(ctx, caseID)
 	})
 }
 
@@ -240,6 +262,9 @@ func (s *Service) setLinks(ctx context.Context, caseID, personID string, parentI
 	}
 
 	for _, l := range remove {
+		if err := s.requireLinkUnused(ctx, caseID, l.child, l.parent); err != nil {
+			return err
+		}
 		if err := s.store.RemoveParent(ctx, caseID, l.child, l.parent); err != nil {
 			return err
 		}
@@ -280,6 +305,28 @@ func (s *Service) setLinks(ctx context.Context, caseID, personID string, parentI
 		ids = append(ids, id)
 	}
 	return s.store.BumpVersions(ctx, caseID, ids)
+}
+
+// requireLinkUnused refuses to remove a parent link that a claim line's path
+// uses (domain model, rule 14).
+func (s *Service) requireLinkUnused(ctx context.Context, caseID, childID, parentID string) error {
+	if s.lines == nil {
+		return errors.New("people: claim lines not set")
+	}
+	lines, err := s.lines.LinesUsingLink(ctx, caseID, childID, parentID)
+	if err != nil || len(lines) == 0 {
+		return err
+	}
+	child, err := s.store.LogName(ctx, caseID, childID)
+	if err != nil {
+		return err
+	}
+	parent, err := s.store.LogName(ctx, caseID, parentID)
+	if err != nil {
+		return err
+	}
+	return platform.Conflict("%s cannot be removed as a parent of %s, because claim lines use that link. Delete them first: %s.",
+		parent, child, strings.Join(lines, "; "))
 }
 
 // difference returns the IDs in a that are not in b, each once.

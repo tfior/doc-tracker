@@ -17,7 +17,7 @@ type Case struct {
 	Title               string     `json:"title"`
 	Status              string     `json:"status"`
 	Notes               *string    `json:"notes"`
-	PrimaryRootPersonID *string    `json:"primary_root_person_id"`
+	PursuedRootPersonID *string    `json:"pursued_root_person_id"`
 	ArchivedAt          *time.Time `json:"archived_at"`
 	Version             int        `json:"version"`
 	CreatedAt           time.Time  `json:"created_at"`
@@ -37,6 +37,8 @@ type UpdateCaseInput struct {
 	Title   *string
 	Status  *string
 	Notes   platform.NullString
+	// PursuedRootPersonID must be the root ancestor of a visible claim line.
+	PursuedRootPersonID platform.NullString
 }
 
 type ClaimLineSummary struct {
@@ -76,5 +78,6 @@ type ProgressCounter interface {
 
 // logFields is what the activity log compares when a case changes.
 func (c *Case) logFields() activitylog.Fields {
-	return activitylog.Fields{"title": c.Title, "status": c.Status, "notes": c.Notes}
+	return activitylog.Fields{"title": c.Title, "status": c.Status, "notes": c.Notes,
+		"pursued_root_person_id": c.PursuedRootPersonID}
 }

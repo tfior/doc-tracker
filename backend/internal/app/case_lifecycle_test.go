@@ -184,10 +184,11 @@ func TestArchive_LogFails_NotArchived(t *testing.T) {
 // An archived case is read-only
 // ---------------------------------------------------------------------------
 
-// fullCase is a case with one visible and one trashed record of each kind.
+// fullCase is a case with one visible and one trashed record of each kind, and
+// the root ancestor the claim lines need.
 type fullCase struct {
 	id                                   string
-	person, event, doc, line             string
+	root, person, event, doc, line       string
 	oldPerson, oldEvent, oldDoc, oldLine string
 }
 
@@ -195,16 +196,15 @@ func (e *env) newFullCase(t *testing.T) fullCase {
 	t.Helper()
 	f := fullCase{id: e.createCase(t)}
 	p := casePath(f.id)
-	line := func(person string) string {
-		return e.c.MustCreate(t, p+"/claim-lines", map[string]any{"root_person_id": person})
-	}
-	f.person, f.oldPerson = e.createPerson(t, f.id, "Giuseppe"), e.createPerson(t, f.id, "Antonio")
+	f.root, f.oldPerson = e.createPerson(t, f.id, "Giuseppe"), e.createPerson(t, f.id, "Antonio")
+	f.person = e.createChild(t, f.id, "Carlo", f.root)
 	f.event, f.oldEvent = e.createLifeEvent(t, f.id, f.person), e.createLifeEvent(t, f.id, f.person)
 	f.doc, f.oldDoc = e.createDocument(t, f.id, f.person, f.event), e.createDocument(t, f.id, f.person, "")
-	f.line, f.oldLine = line(f.person), line(f.person)
+	f.oldLine = e.createLine(t, f.id, f.person, f.root)
 	for _, path := range []string{"/documents/" + f.oldDoc, "/life-events/" + f.oldEvent, "/claim-lines/" + f.oldLine, "/people/" + f.oldPerson} {
 		e.trash(t, p+path)
 	}
+	f.line = e.createLine(t, f.id, f.person, f.root)
 	return f
 }
 
@@ -216,8 +216,8 @@ func TestArchivedCase_CanBeRead(t *testing.T) {
 	e.archive(t, f.id)
 
 	assert.Equal(t, float64(1), e.getCase(t, f.id)["claim_line_summary"].(map[string]any)["total"])
-	for list, id := range map[string]string{"people": f.person, "life-events": f.event, "documents": f.doc, "claim-lines": f.line} {
-		assert.Equal(t, []string{id}, ids(e.list(t, p+"/"+list)), list)
+	for list, want := range map[string][]string{"people": {f.root, f.person}, "life-events": {f.event}, "documents": {f.doc}, "claim-lines": {f.line}} {
+		assert.ElementsMatch(t, want, ids(e.list(t, p+"/"+list)), list)
 	}
 	for _, path := range []string{"/people/" + f.person, "/life-events/" + f.event} {
 		assert.Equal(t, http.StatusOK, e.c.Do("GET", p+path+"/deletion-impact", nil).Code, path)
@@ -242,6 +242,7 @@ func TestArchivedCase_EveryWriteRefused(t *testing.T) {
 		body         any
 	}{
 		{"PATCH", "", map[string]any{"title": "x"}},
+		{"PATCH", "", map[string]any{"pursued_root_person_id": f.root}},
 		{"DELETE", "", nil},
 
 		{"POST", "/people", map[string]any{"first_name": "x", "last_name": "y"}},
@@ -258,7 +259,7 @@ func TestArchivedCase_EveryWriteRefused(t *testing.T) {
 		{"PATCH", "/documents/" + f.doc, map[string]any{"title": "x"}},
 		{"DELETE", "/documents/" + f.doc, nil},
 
-		{"POST", "/claim-lines", map[string]any{"root_person_id": f.person}},
+		{"POST", "/claim-lines", map[string]any{"applicant_person_id": f.person, "root_person_id": f.root}},
 		{"PATCH", "/claim-lines/" + f.line, map[string]any{"status": "eligible"}},
 		{"DELETE", "/claim-lines/" + f.line, nil},
 	}

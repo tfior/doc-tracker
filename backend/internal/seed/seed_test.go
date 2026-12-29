@@ -51,6 +51,11 @@ func TestSeed_CreatesBothCases(t *testing.T) {
 	assert.Equal(t, 3, count(t, db, `SELECT COUNT(*) FROM person_relationships WHERE case_id = $1`, rossi))
 	assert.Equal(t, 1, count(t, db, `SELECT COUNT(*) FROM claim_lines WHERE case_id = $1 AND status = 'ineligible'`, rossi))
 	assert.Equal(t, 1, count(t, db, `SELECT COUNT(*) FROM claim_lines WHERE case_id = $1`, rossi))
+	assert.Equal(t, 1, count(t, db, `
+		SELECT COUNT(*) FROM claim_lines cl JOIN people a ON a.id = cl.applicant_person_id JOIN people r ON r.id = cl.root_person_id
+		WHERE cl.case_id = $1 AND a.first_name = 'Sofia' AND r.first_name = 'Giuseppe'
+		  AND (SELECT COUNT(*) FROM claim_line_members m WHERE m.claim_line_id = cl.id) = 4`, rossi))
+	assert.Equal(t, 1, count(t, db, `SELECT COUNT(*) FROM cases WHERE id = $1 AND pursued_root_person_id IS NULL`, rossi))
 	assert.Positive(t, count(t, db, `SELECT COUNT(*) FROM life_events WHERE case_id = $1`, rossi))
 	assert.Positive(t, count(t, db, `SELECT COUNT(*) FROM documents WHERE case_id = $1`, rossi))
 
@@ -69,6 +74,12 @@ func TestSeed_CreatesBothCases(t *testing.T) {
 		statuses[name] = status
 	}
 	assert.Equal(t, map[string]string{"Paolo": "ineligible", "Lucia": "eligible"}, statuses)
+	assert.Equal(t, 2, count(t, db, `
+		SELECT COUNT(*) FROM claim_lines cl JOIN people a ON a.id = cl.applicant_person_id
+		WHERE cl.case_id = $1 AND a.first_name = 'Emily'`, esposito), "both lines are Emily's")
+	assert.Equal(t, 1, count(t, db, `
+		SELECT COUNT(*) FROM cases c JOIN people r ON r.id = c.pursued_root_person_id
+		WHERE c.id = $1 AND r.first_name = 'Lucia'`, esposito), "the case pursues Lucia")
 	assert.Equal(t, 1, count(t, db, `
 		SELECT COUNT(*) FROM life_events le
 		JOIN people p ON p.id = le.person_id JOIN people s ON s.id = le.spouse_person_id

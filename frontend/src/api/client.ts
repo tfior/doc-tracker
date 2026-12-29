@@ -14,13 +14,16 @@ export class ApiError extends Error {
   readonly status: number;
   readonly code: string;
   readonly fields: FieldError[];
+  /** The paths to choose from, when a new claim line needs one chosen. */
+  readonly paths: string[][];
 
-  constructor(status: number, code: string, message: string, fields: FieldError[] = []) {
+  constructor(status: number, code: string, message: string, fields: FieldError[] = [], paths: string[][] = []) {
     super(message);
     this.name = 'ApiError';
     this.status = status;
     this.code = code;
     this.fields = fields;
+    this.paths = paths;
   }
 }
 
@@ -34,13 +37,14 @@ export function setUnauthorizedHandler(handler: () => void) {
 
 async function parseError(res: Response): Promise<ApiError> {
   const data = await res.json().catch(() => ({})) as {
-    error?: { code: string; message: string; fields?: FieldError[] };
+    error?: { code: string; message: string; fields?: FieldError[]; paths?: string[][] };
   };
   return new ApiError(
     res.status,
     data?.error?.code ?? 'unknown',
     data?.error?.message ?? `The server responded with an error (${res.status}).`,
     data?.error?.fields ?? [],
+    data?.error?.paths ?? [],
   );
 }
 

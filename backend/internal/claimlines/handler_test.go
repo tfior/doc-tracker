@@ -53,12 +53,22 @@ func (e *testEnv) createPerson(t *testing.T, caseID string) people.Person {
 	return p
 }
 
-// createClaimLine creates a claim line via the HTTP endpoint.
+func (e *testEnv) createChild(t *testing.T, caseID, parentID string) people.Person {
+	t.Helper()
+	var p people.Person
+	e.c.MustCreateInto(t, "/api/v1/cases/"+caseID+"/people",
+		map[string]any{"first_name": "Antonio", "last_name": "Rossi", "parent_ids": []string{parentID}}, &p)
+	return p
+}
+
+// createClaimLine creates a claim line via the HTTP endpoint, for a new
+// applicant who is a child of the root ancestor.
 // Fails the test immediately if the endpoint returns a non-201 status.
 func (e *testEnv) createClaimLine(t *testing.T, caseID, rootPersonID string) claimlines.ClaimLine {
 	t.Helper()
 	rec := e.do("POST", "/api/v1/cases/"+caseID+"/claim-lines", map[string]any{
-		"root_person_id": rootPersonID,
+		"applicant_person_id": e.createChild(t, caseID, rootPersonID).ID,
+		"root_person_id":      rootPersonID,
 	})
 	require.Equal(t, http.StatusCreated, rec.Code, "setup: createClaimLine failed")
 	var cl claimlines.ClaimLine
@@ -87,7 +97,8 @@ func TestCreateClaimLine_Valid(t *testing.T) {
 	p := env.createPerson(t, c.ID)
 
 	rec := env.do("POST", "/api/v1/cases/"+c.ID+"/claim-lines", map[string]any{
-		"root_person_id": p.ID,
+		"applicant_person_id": env.createChild(t, c.ID, p.ID).ID,
+		"root_person_id":      p.ID,
 	})
 
 	assert.Equal(t, http.StatusCreated, rec.Code)
@@ -106,8 +117,9 @@ func TestCreateClaimLine_WithStatus(t *testing.T) {
 	p := env.createPerson(t, c.ID)
 
 	rec := env.do("POST", "/api/v1/cases/"+c.ID+"/claim-lines", map[string]any{
-		"root_person_id": p.ID,
-		"status":         "eligible",
+		"applicant_person_id": env.createChild(t, c.ID, p.ID).ID,
+		"root_person_id":      p.ID,
+		"status":              "eligible",
 	})
 
 	assert.Equal(t, http.StatusCreated, rec.Code)
@@ -122,8 +134,9 @@ func TestCreateClaimLine_WithNotes(t *testing.T) {
 	p := env.createPerson(t, c.ID)
 
 	rec := env.do("POST", "/api/v1/cases/"+c.ID+"/claim-lines", map[string]any{
-		"root_person_id": p.ID,
-		"notes":          "Primary line through paternal grandfather",
+		"applicant_person_id": env.createChild(t, c.ID, p.ID).ID,
+		"root_person_id":      p.ID,
+		"notes":               "Primary line through paternal grandfather",
 	})
 
 	assert.Equal(t, http.StatusCreated, rec.Code)
@@ -148,8 +161,9 @@ func TestCreateClaimLine_InvalidStatus(t *testing.T) {
 	p := env.createPerson(t, c.ID)
 
 	rec := env.do("POST", "/api/v1/cases/"+c.ID+"/claim-lines", map[string]any{
-		"root_person_id": p.ID,
-		"status":         "bogus",
+		"applicant_person_id": env.createChild(t, c.ID, p.ID).ID,
+		"root_person_id":      p.ID,
+		"status":              "bogus",
 	})
 
 	assert.Equal(t, http.StatusBadRequest, rec.Code)
@@ -160,7 +174,8 @@ func TestCreateClaimLine_PersonNotFound(t *testing.T) {
 	c := env.createCase(t)
 
 	rec := env.do("POST", "/api/v1/cases/"+c.ID+"/claim-lines", map[string]any{
-		"root_person_id": "00000000-0000-0000-0000-000000000000",
+		"applicant_person_id": env.createPerson(t, c.ID).ID,
+		"root_person_id":      "00000000-0000-0000-0000-000000000000",
 	})
 
 	assert.Equal(t, http.StatusNotFound, rec.Code)
@@ -173,7 +188,8 @@ func TestCreateClaimLine_PersonNotInCase(t *testing.T) {
 	personInB := env.createPerson(t, caseB.ID)
 
 	rec := env.do("POST", "/api/v1/cases/"+caseA.ID+"/claim-lines", map[string]any{
-		"root_person_id": personInB.ID,
+		"applicant_person_id": env.createPerson(t, caseA.ID).ID,
+		"root_person_id":      personInB.ID,
 	})
 
 	assert.Equal(t, http.StatusNotFound, rec.Code)
@@ -222,8 +238,9 @@ func TestUpdateClaimLine_ClearNotes(t *testing.T) {
 	p := env.createPerson(t, c.ID)
 
 	createRec := env.do("POST", "/api/v1/cases/"+c.ID+"/claim-lines", map[string]any{
-		"root_person_id": p.ID,
-		"notes":          "Some note",
+		"applicant_person_id": env.createChild(t, c.ID, p.ID).ID,
+		"root_person_id":      p.ID,
+		"notes":               "Some note",
 	})
 	require.Equal(t, http.StatusCreated, createRec.Code)
 	var cl claimlines.ClaimLine

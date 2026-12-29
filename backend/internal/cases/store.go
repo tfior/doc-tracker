@@ -28,6 +28,7 @@ type Store interface {
 	RequireActive(ctx context.Context, caseID string) error
 	RequireNotArchived(ctx context.Context, caseID string) error
 	Lock(ctx context.Context, caseID string) error
+	HasVisibleLineTo(ctx context.Context, caseID, personID string) (bool, error)
 	RestoreCase(ctx context.Context, caseID string) error
 	PermanentDeleteCase(ctx context.Context, caseID string) error
 }
@@ -41,11 +42,11 @@ func NewStore(db *sql.DB) Store {
 }
 
 // caseColumns are the columns of a Case, in the order scanCase reads them.
-const caseColumns = `id::text, title, status::text, notes, primary_root_person_id::text, archived_at, version, created_at, updated_at`
+const caseColumns = `id::text, title, status::text, notes, pursued_root_person_id::text, archived_at, version, created_at, updated_at`
 
 // scanCase reads caseColumns, then any further columns into extra.
 func scanCase(scan func(...any) error, c *Case, extra ...any) error {
-	return scan(append([]any{&c.ID, &c.Title, &c.Status, &c.Notes, &c.PrimaryRootPersonID, &c.ArchivedAt,
+	return scan(append([]any{&c.ID, &c.Title, &c.Status, &c.Notes, &c.PursuedRootPersonID, &c.ArchivedAt,
 		&c.Version, &c.CreatedAt, &c.UpdatedAt}, extra...)...)
 }
 
@@ -140,10 +141,12 @@ func (s *store) UpdateCase(ctx context.Context, caseID string, input UpdateCaseI
 			title      = COALESCE($2, title),
 			status     = COALESCE($3::case_status, status),
 			notes      = CASE WHEN $4 THEN $5 ELSE notes END,
+			pursued_root_person_id = CASE WHEN $6 THEN $7::uuid ELSE pursued_root_person_id END,
 			updated_at = NOW(), version = version + 1
 		WHERE id = $1 AND id IN (SELECT id FROM active_cases)
 		RETURNING `+caseColumns,
-		caseID, input.Title, input.Status, input.Notes.Set, input.Notes.SQLValue())
+		caseID, input.Title, input.Status, input.Notes.Set, input.Notes.SQLValue(),
+		input.PursuedRootPersonID.Set, input.PursuedRootPersonID.SQLValue())
 }
 
 // SetArchived archives or unarchives a case that is not in the trash.
@@ -232,13 +235,13 @@ func (s *store) RequireActive(ctx context.Context, caseID string) error {
 	return nil
 }
 
-// RequireNotArchived returns a conflict if the case is archived, and locks it
-// as RequireActive does. A trashed or missing case passes: it is for changes
-// to records in the trash, which report those themselves.
+// RequireNotArchived returns a conflict if the case is archived, and takes the
+// lock Lock does. A trashed or missing case passes: it is for changes to
+// records in the trash, which report those themselves.
 func (s *store) RequireNotArchived(ctx context.Context, caseID string) error {
 	var archived bool
 	err := platform.Conn(ctx, s.db).QueryRowContext(ctx,
-		`SELECT archived_at IS NOT NULL FROM cases WHERE id = $1 FOR SHARE`, caseID,
+		`SELECT archived_at IS NOT NULL FROM cases WHERE id = $1 FOR NO KEY UPDATE`, caseID,
 	).Scan(&archived)
 	if err != nil && !errors.Is(err, sql.ErrNoRows) {
 		return fmt.Errorf("verify case is not archived: %w", err)
@@ -258,6 +261,19 @@ func (s *store) Lock(ctx context.Context, caseID string) error {
 		return fmt.Errorf("lock case: %w", err)
 	}
 	return nil
+}
+
+// HasVisibleLineTo reports whether a person is the root ancestor of a visible
+// claim line in the case.
+func (s *store) HasVisibleLineTo(ctx context.Context, caseID, personID string) (bool, error) {
+	var has bool
+	err := platform.Conn(ctx, s.db).QueryRowContext(ctx,
+		`SELECT EXISTS (SELECT 1 FROM visible_claim_lines WHERE case_id = $1 AND root_person_id = $2)`,
+		caseID, personID).Scan(&has)
+	if err != nil {
+		return false, fmt.Errorf("find claim lines to root ancestor: %w", err)
+	}
+	return has, nil
 }
 
 // LogName is the case's name for the activity log: its title. It reads trashed

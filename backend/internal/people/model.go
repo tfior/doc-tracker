@@ -54,7 +54,10 @@ type UpdatePersonInput struct {
 type DeletionImpact struct {
 	LifeEvents int `json:"life_events"`
 	Documents  int `json:"documents"`
-	ClaimLines int `json:"claim_lines"`
+	// ClaimLines are the lines whose path includes the person, and
+	// PursuedClaimLines those among them that the case pursues.
+	ClaimLines        int `json:"claim_lines"`
+	PursuedClaimLines int `json:"pursued_claim_lines"`
 }
 
 // logFields is what the activity log compares when a person changes. Birth

@@ -42,6 +42,20 @@ func (e *env) createPerson(t *testing.T, caseID, firstName string) string {
 		map[string]any{"first_name": firstName, "last_name": "Rossi"})
 }
 
+// createChild creates a person with these parents.
+func (e *env) createChild(t *testing.T, caseID, firstName string, parentIDs ...string) string {
+	t.Helper()
+	return e.c.MustCreate(t, "/api/v1/cases/"+caseID+"/people",
+		map[string]any{"first_name": firstName, "last_name": "Rossi", "parent_ids": parentIDs})
+}
+
+// createLine creates a claim line for an applicant with one path to the root ancestor.
+func (e *env) createLine(t *testing.T, caseID, applicantID, rootID string) string {
+	t.Helper()
+	return e.c.MustCreate(t, "/api/v1/cases/"+caseID+"/claim-lines",
+		map[string]any{"applicant_person_id": applicantID, "root_person_id": rootID})
+}
+
 // entriesFor returns the actions logged for one entity, oldest first, and
 // fails the test if any of them was recorded against a different user.
 func (e *env) entriesFor(t *testing.T, caseID, entityType, entityID string) []string {
@@ -164,7 +178,7 @@ func TestActivityLog_OneEntryPerWrite(t *testing.T) {
 				caseID := e.createCase(t)
 				root := e.createPerson(t, caseID, "Giuseppe")
 				id := e.c.MustCreate(t, "/api/v1/cases/"+caseID+"/claim-lines",
-					map[string]any{"root_person_id": root})
+					map[string]any{"applicant_person_id": e.createChild(t, caseID, "Antonio", root), "root_person_id": root})
 				p := "/api/v1/cases/" + caseID + "/claim-lines/" + id
 				require.Equal(t, http.StatusOK, e.c.DoV("PATCH", p, map[string]any{"status": "researching"}).Code)
 				require.Equal(t, http.StatusNoContent, e.c.DoV("DELETE", p, nil).Code)

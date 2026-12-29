@@ -171,7 +171,7 @@ CREATE TABLE public.cases (
     id uuid DEFAULT gen_random_uuid() NOT NULL,
     title text NOT NULL,
     status public.case_status DEFAULT 'in_progress'::public.case_status NOT NULL,
-    primary_root_person_id uuid,
+    pursued_root_person_id uuid,
     created_at timestamp with time zone DEFAULT now() NOT NULL,
     updated_at timestamp with time zone DEFAULT now() NOT NULL,
     deleted_at timestamp with time zone,
@@ -227,6 +227,18 @@ CREATE TABLE public.case_deletion_records (
 
 
 --
+-- Name: claim_line_members; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.claim_line_members (
+    claim_line_id uuid NOT NULL,
+    person_id uuid NOT NULL,
+    "position" integer NOT NULL,
+    CONSTRAINT claim_line_members_position_check CHECK (("position" >= 0))
+);
+
+
+--
 -- Name: claim_lines; Type: TABLE; Schema: public; Owner: -
 --
 
@@ -239,7 +251,9 @@ CREATE TABLE public.claim_lines (
     created_at timestamp with time zone DEFAULT now() NOT NULL,
     updated_at timestamp with time zone DEFAULT now() NOT NULL,
     deleted_at timestamp with time zone,
-    version integer DEFAULT 1 NOT NULL
+    version integer DEFAULT 1 NOT NULL,
+    applicant_person_id uuid NOT NULL,
+    CONSTRAINT claim_lines_two_people CHECK ((applicant_person_id <> root_person_id))
 );
 
 
@@ -436,10 +450,14 @@ CREATE VIEW public.visible_people AS
 CREATE VIEW public.visible_claim_lines AS
  SELECT cl.id,
     cl.case_id,
-    cl.root_person_id
+    cl.root_person_id,
+    cl.applicant_person_id
    FROM (public.claim_lines cl
      JOIN public.visible_people p ON ((p.id = cl.root_person_id)))
-  WHERE (cl.deleted_at IS NULL);
+  WHERE ((cl.deleted_at IS NULL) AND (NOT (EXISTS ( SELECT 1
+           FROM public.claim_line_members m
+          WHERE ((m.claim_line_id = cl.id) AND (NOT (m.person_id IN ( SELECT visible_people.id
+                   FROM public.visible_people))))))));
 
 
 --
@@ -503,6 +521,22 @@ ALTER TABLE ONLY public.case_deletion_records
 
 ALTER TABLE ONLY public.cases
     ADD CONSTRAINT cases_pkey PRIMARY KEY (id);
+
+
+--
+-- Name: claim_line_members claim_line_members_claim_line_id_person_id_key; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.claim_line_members
+    ADD CONSTRAINT claim_line_members_claim_line_id_person_id_key UNIQUE (claim_line_id, person_id);
+
+
+--
+-- Name: claim_line_members claim_line_members_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.claim_line_members
+    ADD CONSTRAINT claim_line_members_pkey PRIMARY KEY (claim_line_id, "position");
 
 
 --
@@ -618,6 +652,20 @@ CREATE INDEX case_deletion_records_case_id_idx ON public.case_deletion_records U
 --
 
 CREATE INDEX cases_deleted_at_idx ON public.cases USING btree (deleted_at) WHERE (deleted_at IS NOT NULL);
+
+
+--
+-- Name: claim_line_members_person_id_idx; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX claim_line_members_person_id_idx ON public.claim_line_members USING btree (person_id);
+
+
+--
+-- Name: claim_lines_applicant_root_key; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE UNIQUE INDEX claim_lines_applicant_root_key ON public.claim_lines USING btree (applicant_person_id, root_person_id) WHERE (deleted_at IS NULL);
 
 
 --
@@ -764,11 +812,35 @@ ALTER TABLE ONLY public.case_deletion_records
 
 
 --
--- Name: cases cases_primary_root_person_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+-- Name: cases cases_pursued_root_person_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
 --
 
 ALTER TABLE ONLY public.cases
-    ADD CONSTRAINT cases_primary_root_person_id_fkey FOREIGN KEY (primary_root_person_id) REFERENCES public.people(id) ON DELETE SET NULL;
+    ADD CONSTRAINT cases_pursued_root_person_id_fkey FOREIGN KEY (pursued_root_person_id) REFERENCES public.people(id) ON DELETE SET NULL;
+
+
+--
+-- Name: claim_line_members claim_line_members_claim_line_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.claim_line_members
+    ADD CONSTRAINT claim_line_members_claim_line_id_fkey FOREIGN KEY (claim_line_id) REFERENCES public.claim_lines(id) ON DELETE CASCADE;
+
+
+--
+-- Name: claim_line_members claim_line_members_person_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.claim_line_members
+    ADD CONSTRAINT claim_line_members_person_id_fkey FOREIGN KEY (person_id) REFERENCES public.people(id) DEFERRABLE INITIALLY DEFERRED;
+
+
+--
+-- Name: claim_lines claim_lines_applicant_person_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.claim_lines
+    ADD CONSTRAINT claim_lines_applicant_person_id_fkey FOREIGN KEY (applicant_person_id) REFERENCES public.people(id) ON DELETE CASCADE;
 
 
 --

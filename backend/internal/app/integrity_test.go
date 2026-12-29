@@ -282,7 +282,7 @@ func TestTrashedPerson_HidesEverythingBeneath(t *testing.T) {
 	ev := e.createLifeEvent(t, c, p)
 	docUnderEvent := e.createDocument(t, c, p, ev)
 	docUnderPerson := e.createDocument(t, c, p, "")
-	line := e.c.MustCreate(t, "/api/v1/cases/"+c+"/claim-lines", map[string]any{"root_person_id": p})
+	line := e.createLine(t, c, e.createChild(t, c, "Carlo", p), p)
 	otherEvent := e.createLifeEvent(t, c, other)
 
 	e.trash(t, "/api/v1/cases/"+c+"/people/"+p)
@@ -344,6 +344,7 @@ func TestWritesBeneathTrash_Refused(t *testing.T) {
 	// A trashed case with a person in it.
 	tc := e.createCase(t)
 	tp := e.createPerson(t, tc, "Carlo")
+	tchild := e.createChild(t, tc, "Sofia", tp)
 	e.trash(t, "/api/v1/cases/"+tc)
 
 	statusID := e.anyStatusID(t, "official_copy")
@@ -361,7 +362,7 @@ func TestWritesBeneathTrash_Refused(t *testing.T) {
 		{"make a trashed person someone's parent", "PATCH", "/api/v1/cases/" + c + "/people/" + other, map[string]any{"parent_ids": []string{p}}},
 		{"create a person in a trashed case", "POST", "/api/v1/cases/" + tc + "/people", map[string]any{"first_name": "x", "last_name": "y"}},
 		{"edit a person in a trashed case", "PATCH", "/api/v1/cases/" + tc + "/people/" + tp, map[string]any{"notes": "x"}},
-		{"create a claim line in a trashed case", "POST", "/api/v1/cases/" + tc + "/claim-lines", map[string]any{"root_person_id": tp}},
+		{"create a claim line in a trashed case", "POST", "/api/v1/cases/" + tc + "/claim-lines", map[string]any{"applicant_person_id": tchild, "root_person_id": tp}},
 	}
 	for _, w := range writes {
 		t.Run(w.name, func(t *testing.T) {
@@ -465,9 +466,9 @@ func TestClaimLineSummary_ExcludesTrashed(t *testing.T) {
 	e := newEnv(t)
 	c := e.createCase(t)
 	p1, p2, p3 := e.createPerson(t, c, "P1"), e.createPerson(t, c, "P2"), e.createPerson(t, c, "P3")
-	l1 := e.c.MustCreate(t, "/api/v1/cases/"+c+"/claim-lines", map[string]any{"root_person_id": p1})
-	e.c.MustCreate(t, "/api/v1/cases/"+c+"/claim-lines", map[string]any{"root_person_id": p2})
-	e.c.MustCreate(t, "/api/v1/cases/"+c+"/claim-lines", map[string]any{"root_person_id": p3})
+	l1 := e.createLine(t, c, e.createChild(t, c, "C1", p1), p1)
+	e.createLine(t, c, e.createChild(t, c, "C2", p2), p2)
+	e.createLine(t, c, e.createChild(t, c, "C3", p3), p3)
 	e.trash(t, "/api/v1/cases/"+c+"/claim-lines/"+l1) // trashed directly
 	e.trash(t, "/api/v1/cases/"+c+"/people/"+p2)      // trashed through its root ancestor
 

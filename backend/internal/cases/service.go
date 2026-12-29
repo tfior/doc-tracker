@@ -79,7 +79,43 @@ func (s *Service) RequireActive(ctx context.Context, caseID string) error {
 	return s.store.RequireActive(ctx, caseID)
 }
 
-// RequireNotArchived is RequireActive for changes to records in the trash,
+// LockActive is RequireActive for a write that changes which claim lines are
+// visible. It locks the case exclusively, so that no other write in the case
+// runs at the same time: a claim line's path cannot change while the line is
+// being created, and the case itself can be updated by ClearUnusedRoot.
+func (s *Service) LockActive(ctx context.Context, caseID string) error {
+	if err := s.store.Lock(ctx, caseID); err != nil {
+		return err
+	}
+	return s.store.RequireActive(ctx, caseID)
+}
+
+// ClearUnusedRoot clears the case's pursued root ancestor if no visible claim
+// line leads to them any more (domain model, rule 8). The modules that trash
+// claim lines and people call it afterwards, in the same transaction, having
+// called LockActive first.
+func (s *Service) ClearUnusedRoot(ctx context.Context, caseID string) error {
+	return platform.WithTx(ctx, s.db, func(ctx context.Context) error {
+		before, err := s.store.Get(ctx, caseID)
+		if err != nil {
+			return err
+		}
+		if before.PursuedRootPersonID == nil {
+			return nil
+		}
+		used, err := s.store.HasVisibleLineTo(ctx, caseID, *before.PursuedRootPersonID)
+		if err != nil || used {
+			return err
+		}
+		after, err := s.store.UpdateCase(ctx, caseID, UpdateCaseInput{PursuedRootPersonID: platform.NullString{Set: true}})
+		if err != nil {
+			return err
+		}
+		return s.rec.Record(ctx, caseID, "updated", caseID, activitylog.Diff(before.logFields(), after.logFields()))
+	})
+}
+
+// RequireNotArchived is LockActive for changes to records in the trash,
 // whose case may itself be in the trash. Called by the trash module.
 func (s *Service) RequireNotArchived(ctx context.Context, caseID string) error {
 	return s.store.RequireNotArchived(ctx, caseID)
@@ -119,6 +155,16 @@ func (s *Service) UpdateCase(ctx context.Context, caseID string, input UpdateCas
 		before, err := s.lockForChange(ctx, caseID, input.Version)
 		if err != nil {
 			return err
+		}
+		if root := input.PursuedRootPersonID; root.Set && root.Valid {
+			ok, err := s.store.HasVisibleLineTo(ctx, caseID, root.Value)
+			if err != nil {
+				return err
+			}
+			if !ok {
+				return platform.InvalidField("pursued_root_person_id", "invalid_value",
+					"Choose the root ancestor of one of this case's claim lines.")
+			}
 		}
 		if c, err = s.store.UpdateCase(ctx, caseID, input); err != nil {
 			return err

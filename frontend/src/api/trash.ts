@@ -45,6 +45,7 @@ export interface TrashedDocument {
 export interface TrashedClaimLine {
   id: string;
   case_id: string;
+  applicant_person_id: string;
   root_person_id: string;
   status: string;
   deleted_at: string;

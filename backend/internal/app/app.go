@@ -45,6 +45,7 @@ func NewHandler(db *sql.DB) http.Handler {
 	casesSvc.SetProgressCounter(progressCounter{documentsSvc})
 	peopleSvc.SetVitalEvents(lifeEventsSvc)
 	claimLinesSvc := claimlines.NewService(claimlines.NewStore(db), db, actlogSvc, casesSvc, peopleSvc)
+	peopleSvc.SetClaimLines(claimLinesSvc)
 	trashSvc := trash.NewService(trash.NewStore(db), db, trash.Owners{
 		Cases:      casesSvc,
 		People:     peopleSvc,

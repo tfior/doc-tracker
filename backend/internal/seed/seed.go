@@ -268,8 +268,15 @@ func (b *builder) document(personID, eventID, docType, title string, f fields, p
 	b.do("PATCH", b.base+"/documents/"+r.ID, update, nil)
 }
 
-func (b *builder) claimLine(rootID, status, notes string) {
-	b.do("POST", b.base+"/claim-lines", fields{"root_person_id": rootID, "status": status, "notes": notes}, nil)
+func (b *builder) claimLine(applicantID, rootID, status, notes string) {
+	b.do("POST", b.base+"/claim-lines", fields{"applicant_person_id": applicantID, "root_person_id": rootID, "status": status, "notes": notes}, nil)
+}
+
+// pursue makes a person the root ancestor the case pursues.
+func (b *builder) pursue(rootID string) {
+	var r record
+	b.do("GET", b.base, nil, &r)
+	b.do("PATCH", b.base, fields{"version": r.Version, "pursued_root_person_id": rootID}, nil)
 }
 
 // Phase statuses used often.
@@ -378,7 +385,7 @@ func rossi(b *builder) {
 	}), ready)
 	b.document(sofia, sMarriage, "marriage_certificate", "Marriage Certificate", nil, phases{"official_copy": "Researching"})
 
-	b.claimLine(giuseppe, "ineligible",
+	b.claimLine(sofia, giuseppe, "ineligible",
 		"Under the 2025 citizenship law, a claim needs a parent or grandparent born in Italy. "+
 			"Sofia's nearest Italian-born ancestor is her great-grandfather.")
 }
@@ -457,9 +464,10 @@ func esposito(b *builder) {
 		"recorded_birth_date": "1991-04-17", "recorded_birth_place": "Cambridge",
 	}), ready)
 
-	b.claimLine(paolo, "ineligible",
+	b.claimLine(emily, paolo, "ineligible",
 		"Paolo naturalized in about 1961, before Anna was born in 1963, so he did not pass citizenship to her.")
-	b.claimLine(lucia, "eligible",
+	b.claimLine(emily, lucia, "eligible",
 		"Lucia naturalized in 1975, after Anna's birth in 1963. Anna was born after 1948, so she inherited "+
 			"through her mother. Lucia is Emily's grandparent born in Italy.")
+	b.pursue(lucia)
 }
