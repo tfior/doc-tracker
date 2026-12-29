@@ -210,5 +210,9 @@ func (d *Document) logFields() activitylog.Fields {
 		"translation_reference":      activitylog.Value(d.TranslationReference),
 	}
 	d.Recorded.logFields(fields)
+	if d.DocumentType == birthCertificate {
+		// Logged as the event date, which holds it.
+		fields["recorded."+roleSubject+".birth_date"] = nil
+	}
 	return fields
 }

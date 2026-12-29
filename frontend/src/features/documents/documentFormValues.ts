@@ -41,6 +41,17 @@ export const RECORDED_FIELDS = [
   'recorded_event_date', 'recorded_marriage_date', 'recorded',
 ] as const satisfies readonly (keyof DocumentFormValues)[];
 
+/**
+ * On a birth certificate the event date is the subject's birth date, so the
+ * form has one field for both and keeps the two the same.
+ */
+export function withOneBirthDate(v: DocumentFormValues): DocumentFormValues {
+  if (v.document_type !== 'birth_certificate') return v;
+  return {
+    ...v, recorded: { ...v.recorded, subject: { ...v.recorded.subject, birth_date: v.recorded_event_date } },
+  };
+}
+
 function byRole<T>(value: (role: RecordedRole) => T): Record<RecordedRole, T> {
   return Object.fromEntries(RECORDED_ROLES.map((role) => [role, value(role)])) as Record<RecordedRole, T>;
 }

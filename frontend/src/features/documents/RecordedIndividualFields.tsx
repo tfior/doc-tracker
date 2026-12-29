@@ -11,6 +11,8 @@ interface RecordedIndividualFieldsProps {
   role: RecordedRole;
   /** Who this is, such as "Father" or a person's name. */
   label: string;
+  /** True for a birth certificate's subject, whose birth date is the event date. */
+  hideBirthDate: boolean;
   value: IndividualValues;
   onChange: (value: IndividualValues) => void;
   /** The births the saved age implies; null when it is not known or no longer applies. */
@@ -20,7 +22,7 @@ interface RecordedIndividualFieldsProps {
 
 /** What the document records about one individual. */
 export default function RecordedIndividualFields({
-  role, label, value, onChange, birthWindow, errors,
+  role, label, hideBirthDate, value, onChange, birthWindow, errors,
 }: RecordedIndividualFieldsProps) {
   const error = (field: string) => errors[`recorded.${role}.${field}`];
   return (
@@ -41,12 +43,14 @@ export default function RecordedIndividualFields({
         />
       </Group>
       <Group align="flex-start">
-        <PartialDateInput
-          label="Birth Date"
-          value={value.birth_date}
-          onChange={(v) => onChange({ ...value, birth_date: v })}
-          error={error('birth_date')}
-        />
+        {!hideBirthDate && (
+          <PartialDateInput
+            label="Birth Date"
+            value={value.birth_date}
+            onChange={(v) => onChange({ ...value, birth_date: v })}
+            error={error('birth_date')}
+          />
+        )}
         <TextInput
           label="Age"
           inputMode="numeric"

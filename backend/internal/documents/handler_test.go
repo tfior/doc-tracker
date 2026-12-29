@@ -134,12 +134,13 @@ func TestCreateDocument_WithOptionalFields(t *testing.T) {
 	le := env.createLifeEvent(t, c.ID, p.ID)
 
 	rec := env.do("POST", "/api/v1/cases/"+c.ID+"/documents", map[string]any{
-		"person_id":         p.ID,
-		"document_type":     "birth_certificate",
-		"title":             "Giuseppe Birth Cert",
-		"life_event_id":     le.ID,
-		"issuing_authority": "Comune di Napoli",
-		"issue_date":        "1895-01-01",
+		"person_id":           p.ID,
+		"document_type":       "birth_certificate",
+		"title":               "Giuseppe Birth Cert",
+		"life_event_id":       le.ID,
+		"issuing_authority":   "Comune di Napoli",
+		"issue_date":          "1895-01-01",
+		"recorded_event_date": "1880-06-01",
 		"recorded": map[string]any{"subject": map[string]any{
 			"name": "Giuseppe Rossi", "birth_date": "1880-06-01", "birth_place": "Napoli"}},
 		"notes": "Original Italian document",

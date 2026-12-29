@@ -40,6 +40,7 @@ Resources are nested under their owning case.
 - Files and exports are case-scoped for the same reason. No file is addressable by its ID alone
 - `PersonRelationship` is managed through the people endpoints, not a separate route
 - A Document's recorded individuals are part of it, in `recorded`, keyed by role. An individual sent replaces what was recorded about them; one sent as `null` is cleared; one left out is left alone
+- On a birth certificate, the subject's `birth_date` is returned from `recorded_event_date` and is changed only through it. A different `birth_date` sent for the subject is refused
 - A ClaimLine's members are part of it, returned as `path`: the person IDs in order, from the root ancestor to the applicant. A ClaimLine is created with `applicant_person_id` and `root_person_id`. When more than one path exists between them, the request must also give `path`; without it, the request is refused with `409 path_required`, and the error's `paths` lists those available
 - An Application's applicants are part of the Application, read and written with it, not a separate route
 - A Document's `limited_to_application_ids` is part of it. An empty list means every Application that needs it

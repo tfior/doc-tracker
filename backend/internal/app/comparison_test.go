@@ -196,7 +196,7 @@ func TestComparison_Relatives(t *testing.T) {
 	blank := f.docOf(f.giuseppe, "birth_certificate", "", nil)
 	assert.Empty(t, groupOf(t, f.compareLine(line), f.anna)["relatives"], "nothing recorded on a birth certificate")
 
-	f.patch(f.docPath(blank), rec("subject", map[string]any{"name": "Giuseppe Rossi", "birth_date": "1894-05-12", "birth_place": "Napoli"}))
+	f.patch(f.docPath(blank), rec("subject", map[string]any{"name": "Giuseppe Rossi", "birth_place": "Napoli"}))
 	lucia := f.docOf(f.lucia, "birth_certificate", "", rec("subject", map[string]any{"name": "Lucia Bianchi"}))
 
 	groups := f.compareLine(line)

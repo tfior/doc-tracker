@@ -322,7 +322,7 @@ What a Document records about one individual: its subject, the subject's parents
 | document_id | uuid | FK → Document |
 | role | enum | subject, father, mother, spouse, spouse_father, spouse_mother; at most one of each per Document |
 | name | text? | as recorded, original language |
-| birth_date | partial date? | as recorded |
+| birth_date | partial date? | as recorded; for a birth certificate's subject, not stored here but taken from `recorded_event_date` |
 | age | integer? | as recorded, instead of, or as well as, a birth date |
 | birth_place | text? | as recorded |
 
@@ -456,7 +456,7 @@ A **supporting** file is anything else worth keeping with the document, such as 
 
 ### Recorded Details
 
-60. A Document's recorded details are its recorded event and marriage dates and its RecordedIndividual entries. `details_checked` attests to all of them.
+60. A Document's recorded details are its recorded event and marriage dates and its RecordedIndividual entries. `details_checked` attests to all of them. A birth certificate's event is its subject's birth, so its recorded event date is also the subject's birth date: one value, stored once, as `recorded_event_date`.
 61. The spouse's parents are recorded only on a shared marriage's Documents. If the marriage stops being shared, they are kept but not shown.
 62. The comparison shows recorded details grouped by Person, one row per Document, for one ClaimLine or one Application; never the whole Case, or one Person alone, whose Documents need the context of the line.
     - A ClaimLine shows everyone on its path, from the root ancestor down. An Application shows everyone on its applicants' pursued paths, each once, in packet order. Every Document of theirs is shown except those not needed; for an Application, only its own Documents.
