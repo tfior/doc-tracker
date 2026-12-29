@@ -53,6 +53,7 @@ doc-tracker/
 │   │   ├── server/
 │   │   │   └── main.go          # starts the server
 │   │   ├── create-user/         # CLI: create a user
+│   │   ├── migrate/             # CLI: apply new migrations without starting the server
 │   │   ├── schema-db/           # CLI: migrate a scratch database for make schema
 │   │   └── seed/                # CLI: load sample cases
 │   ├── internal/
