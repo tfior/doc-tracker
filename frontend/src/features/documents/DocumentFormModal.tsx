@@ -7,10 +7,11 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Modal } from '@mantine/core';
 import { createDocument, updateDocument, type Document } from '../../api/documents';
 import {
-  documentsQuery, documentStatusesQuery, invalidateCase, lifeEventsQuery, peopleQuery,
+  applicationsQuery, documentsQuery, documentStatusesQuery, invalidateCase, lifeEventsQuery, peopleQuery,
 } from '../../api/queries';
 import { changedFields } from '../../lib/changes';
 import { useCaseReadOnly } from '../cases/useCaseReadOnly';
+import { copiesLabel } from './copies';
 import DocumentForm from './DocumentForm';
 import { documentFormValues, documentInput, RECORDED_FIELDS, type DocumentFormValues } from './documentFormValues';
 
@@ -44,6 +45,7 @@ function DocumentFormBody({ caseId, record, onClose, lockedPersonId, lockedLifeE
   const people = useQuery(peopleQuery(caseId)).data?.items ?? [];
   const lifeEvents = useQuery(lifeEventsQuery(caseId)).data?.items ?? [];
   const statuses = useQuery(documentStatusesQuery()).data ?? [];
+  const applications = useQuery(applicationsQuery(caseId)).data?.items ?? [];
   const [base, setBase] = useState(record);
   const defaults = { personId: lockedPersonId, lifeEventId: lockedLifeEventId };
 
@@ -83,6 +85,8 @@ function DocumentFormBody({ caseId, record, onClose, lockedPersonId, lockedLifeE
       people={people}
       lifeEvents={lifeEvents}
       statuses={statuses}
+      applications={applications}
+      copies={base && copiesLabel(base, applications)}
       hidePerson={!!lockedPersonId}
       hideLifeEvent={!!lockedLifeEventId}
       saving={save.isPending}

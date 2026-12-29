@@ -42,6 +42,7 @@ Resources are nested under their owning case.
 - `DocumentNamedPerson` entries are part of their Document, read and written with it, not a separate route
 - A ClaimLine's members are part of it, returned as `path`: the person IDs in order, from the root ancestor to the applicant. A ClaimLine is created with `applicant_person_id` and `root_person_id`. When more than one path exists between them, the request must also give `path`; without it, the request is refused with `409 path_required`, and the error's `paths` lists those available
 - An Application's applicants are part of the Application, read and written with it, not a separate route
+- A Document's `limited_to_application_ids` is part of it. An empty list means every Application that needs it
 - The Application Files export is a sub-resource of its Application. The All Files export is a sub-resource of the case. Neither is top-level
 - `GET /api/v1/cases` accepts `?status=` (`in_progress`, `on_hold`, `complete`), `?archived=true` to list archived cases instead of current ones, and `?q=` to search by title
 - `DocumentStatus` entries are workspace-global and not nested under a case
@@ -59,6 +60,7 @@ An operation that is not a plain create, read, update, or delete is a sub-path o
 | Restore from trash | `POST /api/v1/cases/:caseId/<resource>/:id/restore` (and `POST /api/v1/cases/:caseId/restore`) |
 | Permanently delete | `DELETE /api/v1/cases/:caseId/<resource>/:id/permanent` (and `DELETE /api/v1/cases/:caseId/permanent`) |
 | Archive or unarchive a case | `POST /api/v1/cases/:caseId/archive`, `POST /api/v1/cases/:caseId/unarchive` |
+| Sign off an application, or withdraw it | `POST /api/v1/cases/:caseId/applications/:applicationId/sign-off`, `POST /api/v1/cases/:caseId/applications/:applicationId/withdraw-sign-off` |
 | Promote a flat-field spouse to a Person (deferred) | `POST /api/v1/cases/:caseId/life-events/:lifeEventId/promote-spouse` |
 | Make an earlier submission file current | `POST /api/v1/cases/:caseId/documents/:documentId/files/:fileId/restore` |
 
@@ -141,8 +143,8 @@ Responses include every derived value the interface needs. Clients do not recomp
 
   `status` is `ready`, `in_progress` or `not_started`. `waiting_on` is `official_copy`, `amendment`, `apostille`, `translation` or `details_check`, and null when the Document is ready; a Document is on the case's outstanding list exactly when it is set. Reason codes are `<phase>_incomplete` for each phase not complete, and `details_not_checked`.
 
-- Every Document also carries, for each phase, the whole days it has been in its current status (`*_days_in_status`); the age of its current copy in days (`copy_age_days`), when the issue date is a full date; and the number of copies required.
-- Every Application carries its Documents, in packet order, and its status with the number ready out of the total.
+- Every Document also carries, for each phase, the whole days it has been in its current status (`*_days_in_status`); the age of its current copy in days (`copy_age_days`), when the issue date is a full date; and the number of copies required (`copies_required`) and the Applications they are for (`used_by_application_ids`).
+- Every Application carries its Documents, in packet order; its status, with the number ready out of the total; each applicant's pursued ClaimLine and its status, or null; and its latest sign-off, including why it ended.
 - Every Case carries `progress`, in both the case list and the case detail: the count of its Documents in the packet in each readiness status.
 
   ```json

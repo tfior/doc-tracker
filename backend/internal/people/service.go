@@ -35,18 +35,31 @@ type VitalEvents interface {
 	SetVitalEvent(ctx context.Context, caseID, personID, eventType string, date platform.NullQualifiedDate, place platform.NullString) error
 }
 
+// SignOffs is what this module needs from the applications module: ending the
+// sign-offs that a change here means no longer apply.
+type SignOffs interface {
+	RecheckSignOffs(ctx context.Context, caseID string) error
+}
+
 type Service struct {
-	store  Store
-	db     *sql.DB
-	log    *activitylog.Service
-	rec    *activitylog.Recorder
-	cases  CaseChecker
-	events VitalEvents
-	lines  ClaimLines
+	store    Store
+	db       *sql.DB
+	log      *activitylog.Service
+	rec      *activitylog.Recorder
+	cases    CaseChecker
+	events   VitalEvents
+	lines    ClaimLines
+	signOffs SignOffs
 }
 
 func NewService(store Store, db *sql.DB, log *activitylog.Service, cases CaseChecker) *Service {
 	return &Service{store: store, db: db, log: log, rec: log.For("person", store.LogName), cases: cases}
+}
+
+// SetSignOffs supplies the applications module. It is set after construction
+// because the applications module also depends on this one.
+func (s *Service) SetSignOffs(signOffs SignOffs) {
+	s.signOffs = signOffs
 }
 
 // SetVitalEvents supplies the lifeevents module. It is set after construction
@@ -207,7 +220,10 @@ func (s *Service) DeletePerson(ctx context.Context, caseID, personID string, ver
 		if err := s.rec.Record(ctx, caseID, "deleted", personID, nil); err != nil {
 			return err
 		}
-		return s.cases.ClearUnusedRoot(ctx, caseID)
+		if err := s.cases.ClearUnusedRoot(ctx, caseID); err != nil {
+			return err
+		}
+		return s.signOffs.RecheckSignOffs(ctx, caseID)
 	})
 }
 

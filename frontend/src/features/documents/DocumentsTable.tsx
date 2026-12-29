@@ -3,21 +3,25 @@
  * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
 
 import { useMutation, useQueryClient } from '@tanstack/react-query';
-import { Table, Text, Button, Select, Badge, Stack, Tooltip } from '@mantine/core';
+import { Table, Text, Button, Select, Badge, Stack } from '@mantine/core';
 import { updateDocument, type Document, type DocumentStatus } from '../../api/documents';
+import type { Application } from '../../api/applications';
 import type { Items } from '../../api/client';
 import type { Person } from '../../api/people';
 import { documentsQuery, invalidateCase } from '../../api/queries';
 import ErrorMessage from '../../components/ErrorMessage';
 import { personName } from '../people/personName';
 import { formatAge, formatDays } from '../../lib/dates';
-import { READINESS_COLOR, READINESS_LABELS, daysInStatus, outsidePacketLabel, reasonLabel } from './readiness';
+import { copiesLabel } from './copies';
+import ReadinessBadge from './ReadinessBadge';
+import { daysInStatus } from './readiness';
 import { PHASES, PHASE_LABELS, docTypeLabel, phaseStatus, phaseStatusField, phaseStatusOptions, type Phase } from './options';
 
 interface DocumentsTableProps {
   caseId: string;
   documents: Document[];
   people: Person[];
+  applications: Application[];
   statuses: DocumentStatus[];
   /** Shows statuses as text, and offers no delete. */
   readOnly: boolean;
@@ -31,7 +35,7 @@ interface StatusChange {
   statusId: string;
 }
 
-export default function DocumentsTable({ caseId, documents, people, statuses, readOnly, onEdit, onDelete }: DocumentsTableProps) {
+export default function DocumentsTable({ caseId, documents, people, applications, statuses, readOnly, onEdit, onDelete }: DocumentsTableProps) {
   const queryClient = useQueryClient();
 
   const statusChange = useMutation({
@@ -85,7 +89,12 @@ export default function DocumentsTable({ caseId, documents, people, statuses, re
             const saving = statusChange.isPending && statusChange.variables?.doc.id === d.id;
             return (
               <Table.Tr key={d.id} onClick={() => onEdit(d)} style={{ cursor: 'pointer' }}>
-                <Table.Td><Text size="sm" truncate>{d.title}</Text></Table.Td>
+                <Table.Td>
+                  <Text size="sm" truncate>{d.title}</Text>
+                  {applications.length > 0 && d.readiness && (
+                    <Text size="xs" c="dimmed">{copiesLabel(d, applications)}</Text>
+                  )}
+                </Table.Td>
                 <Table.Td><Text size="sm" truncate>{personName(d.person_id, people)}</Text></Table.Td>
                 <Table.Td>
                   <Text size="xs" c="dimmed">{docTypeLabel(d.document_type)}</Text>
@@ -126,19 +135,5 @@ export default function DocumentsTable({ caseId, documents, people, statuses, re
         </Table.Tbody>
       </Table>
     </Stack>
-  );
-}
-
-// A document's readiness, with the reasons it is not ready on hover; or why it
-// has none.
-function ReadinessBadge({ doc }: { doc: Document }) {
-  const r = doc.readiness;
-  if (!r) return <Badge color="gray" variant="outline" size="xs">{outsidePacketLabel(doc)}</Badge>;
-  const badge = <Badge color={READINESS_COLOR[r.status]} size="xs">{READINESS_LABELS[r.status]}</Badge>;
-  if (r.reasons.length === 0) return badge;
-  return (
-    <Tooltip multiline w={240} label={<Stack gap={2}>{r.reasons.map((c) => <Text key={c} size="xs">{reasonLabel(c)}</Text>)}</Stack>}>
-      {badge}
-    </Tooltip>
   );
 }

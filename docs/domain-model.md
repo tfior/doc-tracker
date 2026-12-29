@@ -34,7 +34,7 @@ An append-only record of a write action performed by a user. Captured on every c
 | id | uuid | |
 | case_id | uuid | FK → Case |
 | user_id | uuid | FK → User |
-| action | enum | created, updated, archived, unarchived, deleted (moved to trash), restored, permanently_deleted |
+| action | enum | created, updated, archived, unarchived, deleted (moved to trash), restored, permanently_deleted, signed_off, sign_off_withdrawn, sign_off_lapsed |
 | entity_type | enum | case, person, person_relationship, life_event, document, file_attachment, claim_line, application |
 | entity_id | uuid | ID of the affected entity |
 | entity_name | text | Human-readable label at the time of the action (e.g. "Birth life event for Giuseppe Rossi", "Italian Birth Certificate") |
@@ -116,7 +116,7 @@ One person on a ClaimLine's path. Members are created with their ClaimLine and n
 ### Application
 One submission: one venue, one physical set of documents, and one or more applicants. A case may have several, for example relatives who must apply at different consulates, or groups limited by a venue's cap on applicants per document set. Each applicant takes part through their pursued ClaimLine, which supplies their path.
 
-An Application's Documents and its status are derived, not stored (see Applications under Domain Rules). Applications have no soft-delete: deleting one is immediate and permanent, and the UI says so before the user confirms.
+An Application's Documents are derived, not stored. Its status is derived from them and from whether a user has signed it off (see Applications under Domain Rules). Applications have no soft-delete: deleting one is immediate and permanent, and the UI says so before the user confirms.
 
 | Field | Type | Notes |
 |---|---|---|
@@ -140,6 +140,23 @@ The applicants of an Application. A bare join table with no soft-delete.
 | application_id | uuid | FK → Application |
 | person_id | uuid | FK → Person in the same Case |
 | case_id | uuid | FK → Case |
+
+---
+
+### ApplicationSignOff
+A user's statement that they reviewed an Application and it is ready to submit. An Application has at most one current sign-off, the one with no `ended_at`. Ended ones are kept until the Application is deleted.
+
+| Field | Type | Notes |
+|---|---|---|
+| id | uuid | |
+| application_id | uuid | FK → Application |
+| signed_off_by | uuid | FK → User |
+| signed_off_at | timestamp | |
+| note | text? | required when any applicant's pursued ClaimLine is not eligible |
+| basis | jsonb | the applicants, their ClaimLines and statuses, and the Documents at the time |
+| ended_at | timestamp? | null = current |
+| ended_by | uuid? | FK → User; who withdrew it, or made the change that ended it |
+| end_reasons | jsonb? | `withdrawn`, or what changed |
 
 ---
 
@@ -255,6 +272,8 @@ Each of the four phases carries three things: its status, the date it entered th
 
 Several values are derived, not stored: whether the Document is needed, its readiness status (see Readiness under Domain Rules), the age of the current copy, and the number of copies required.
 
+A Document may be limited to chosen Applications. This is for copies that diverge: the user limits the original to one Application, then adds a second Document for the other.
+
 A Document may be reassigned to a different LifeEvent within the same Case, including one belonging to a different Person. When reassigned cross-person, `person_id` and `life_event_id` are updated atomically. Setting `life_event_id` to null ungrouped the Document under the Person with no event association.
 
 | Field | Type | Notes |
@@ -322,6 +341,11 @@ Entries belong to their Document. They are edited in the document form under "Ot
 
 ---
 
+### DocumentApplication
+Limits a Document to chosen Applications in its Case. A Document with no entries is for every Application that needs it. A bare join table with no soft-delete: `document_id`, `application_id`, `case_id`.
+
+---
+
 ### FileAttachment
 A physical file attached to a Document. There are two kinds.
 
@@ -374,10 +398,10 @@ A **supporting** file is anything else worth keeping with the document, such as 
 
 ### Applications
 
-17. An Application's applicants are Persons in the same Case. Each takes part through their pursued ClaimLine. An applicant without one contributes no Documents, and the Application reports this prominently.
-18. An Application's Documents are the needed, for-submission Documents of every Person on its applicants' pursued paths, together with those of every shared marriage where either spouse is on one of those paths, each counted once. People shared by several applicants' paths, such as a parent and child applying together, contribute their Documents once.
-19. An Application's status is derived: `ready_for_submission` when it has at least one Document and every one of its Documents is ready; otherwise `preparing`, reported with the number ready out of the total.
-20. The number of copies required of a Document is the number of Applications in the Case whose Documents include it. A Document's phases describe its set of copies as a whole.
+17. An Application's applicants are Persons in the same Case. Each takes part through their pursued ClaimLine. An applicant without one contributes no Documents, and the Application reports this prominently. While an applicant has no visible pursued ClaimLine, the Application stays `preparing`.
+18. An Application's Documents are the needed, for-submission Documents of every Person on its applicants' pursued paths, together with those of every shared marriage where either spouse is on one of those paths, each counted once. People shared by several applicants' paths, such as a parent and child applying together, contribute their Documents once. A Document limited to chosen Applications belongs only to those, and only where it would otherwise belong. When an Application is deleted, a Document limited only to it is no longer limited.
+19. An Application's status is `ready_for_review` when it has at least one applicant and one Document, every applicant has a visible pursued ClaimLine, and every Document is ready. Otherwise it is `preparing`. It is reported with the number ready out of the total. A user can sign off an Application that is ready for review, which makes it `ready_for_submission`. If any applicant's pursued ClaimLine is not eligible, the user is warned and must give a note. A sign-off can be withdrawn at any time. It lapses, in the same transaction as the change, when a Document stops being ready, the Application's Documents, applicants or their pursued ClaimLines change, or one of those ClaimLines changes to any status other than `eligible`. A lapsed sign-off does not return if the change is undone. Wherever the status is shown, any ClaimLine that is not eligible is shown with it, together with the sign-off's note.
+20. The number of copies required of a Document is the number of Applications in the Case whose Documents include it. A Document's phases describe its set of copies as a whole. The Applications are named with it.
 
 ### Marriages and Spouses
 
@@ -429,10 +453,10 @@ A **supporting** file is anything else worth keeping with the document, such as 
 
 ### Exports
 
-50. The Application Files export is produced for one Application. It contains the current submission file of every ready Document among the Application's Documents, and nothing else.
-51. The export is a ZIP containing the files and a manifest. The manifest covers every one of the Application's Documents: each Document included, with its file name and the age of its copy, and each Document left out, with the reason (not ready, or ready but with no submission file).
+50. The Application Files export is produced for one Application. It contains the current submission file of every ready Document among the Application's Documents, and nothing else. It can be produced whatever the Application's status.
+51. The export is a ZIP containing the files and a manifest. The manifest covers every one of the Application's Documents: each Document included, with its file name and the age of its copy, and each Document left out, with the reason (not ready, or ready but with no submission file). It also states the Application's status, any ClaimLine that is not eligible, and the sign-off's note.
 52. Exported files are named by the app: packet order, generation, the subject's surname and given name, and the document type, for example `04 G2 Rossi Antonio - Birth Certificate.pdf`. Generation is counted from the root ancestor, who is generation 1, so a name does not depend on which applicant is applying. The Document's title is appended for the `court_order` and `other` types.
-53. Packet order runs from the root ancestor down to the applicants, and matches the order of the manifest.
+53. Packet order runs from the root ancestor down to the applicants, and matches the order of the manifest. Within a generation, Documents are grouped by Person, then ordered by the date of their LifeEvent, with undated ones last. A Person on several paths takes their earliest generation. A shared marriage's Documents are listed once, with the first spouse on a path.
 54. The ZIP, and the single folder inside it, are named for the Case and the Application.
 55. The All Files export for a case contains every FileAttachment of every Document: all submission file versions and all supporting files.
 
@@ -464,7 +488,7 @@ A **supporting** file is anything else worth keeping with the document, such as 
 
 ### Soft-delete and Trash
 
-69. Case, Person, LifeEvent, Document, and ClaimLine have a `deleted_at` column. A null value means not trashed; a non-null value means trashed. Application, ClaimLineMember, PersonRelationship, DocumentNamedPerson, and FileAttachment have no soft-delete.
+69. Case, Person, LifeEvent, Document, and ClaimLine have a `deleted_at` column. A null value means not trashed; a non-null value means trashed. Application, ApplicationSignOff, ClaimLineMember, PersonRelationship, DocumentNamedPerson, DocumentApplication, and FileAttachment have no soft-delete.
 70. All read queries filter `WHERE deleted_at IS NULL`. Trashed entities are excluded from normal results and only appear in the trash view.
 71. Only directly-deleted entities appear in the trash. Children of a trashed entity are hidden implicitly — their own `deleted_at` remains null and they do not appear in the trash independently.
 72. A trashed entity and all its implicitly-hidden children are frozen: no edits, no reassignment, no new children may be added until the parent is restored.
@@ -473,7 +497,7 @@ A **supporting** file is anything else worth keeping with the document, such as 
 75. Permanently deleting a Document, directly or through a parent, also deletes its files from object storage.
 76. Permanently deleting a Case, by a user or by the 30-day purge, writes a CaseDeletionRecord in the same transaction. The case's ActivityLog entries are deleted with it.
 77. If a LifeEvent is permanently deleted, its Documents are also permanently deleted (CASCADE). If the user wants a Document to survive the deletion of its LifeEvent, they must reassign the Document to another event (or ungroup it) before deleting the event.
-78. Before a Person or LifeEvent is moved to the trash or permanently deleted, the user is told what goes with it: for a LifeEvent, the number of its Documents; for a Person, the number of their LifeEvents and Documents, any ClaimLine rooted at them, and any ClaimLine whose path includes them.
+78. Before a Person or LifeEvent is moved to the trash or permanently deleted, the user is told what goes with it: for a LifeEvent, the number of its Documents; for a Person, the number of their LifeEvents and Documents, any ClaimLine rooted at them, and any ClaimLine whose path includes them. For a Person, it also includes the Applications they are an applicant of.
 79. If a user explicitly deletes a child entity while its parent is not trashed (e.g., deletes a Document while the Person and LifeEvent are not trashed), that child appears in the trash independently and follows its own 30-day clock.
 80. PersonRelationship uses hard-delete only. Deleted relationships are gone immediately with no trash period.
 
@@ -491,7 +515,7 @@ A **supporting** file is anything else worth keeping with the document, such as 
 ## MoSCoW
 
 ### Must (MVP)
-- User, Case, ClaimLine, ClaimLineMember, Application, ApplicationApplicant, Person, PersonRelationship, LifeEvent, Document, DocumentNamedPerson, DocumentStatus, ActivityLog, CaseDeletionRecord
+- User, Case, ClaimLine, ClaimLineMember, Application, ApplicationApplicant, ApplicationSignOff, Person, PersonRelationship, LifeEvent, Document, DocumentNamedPerson, DocumentApplication, DocumentStatus, ActivityLog, CaseDeletionRecord
 - Multi-user authentication (shared access, all users see all data, no per-user permissions); session-based
 - Activity log data capture on all write operations, in the same transaction as the change (display deferred)
 - Record versions, so concurrent edits are refused rather than silently overwritten
@@ -500,7 +524,7 @@ A **supporting** file is anything else worth keeping with the document, such as 
 - Marriages between two people in a case (one shared marriage event)
 - Case statuses, archiving, and case notes
 - Claim lines as stored paths from root ancestor to applicant; one pursued line per applicant, all to the case's pursued root ancestor
-- Applications: applicants grouped by venue, with derived documents, status, and copies required
+- Applications: applicants grouped by venue, with derived documents, sign-off, and copies required
 - Case list with status filter and title search
 - Case overview (ClaimLine status summary + LifeEvents without documents)
 - Document readiness and case progress (summary counts and outstanding list by stage)
@@ -548,7 +572,8 @@ A **supporting** file is anything else worth keeping with the document, such as 
 - Expense tracking per request (fees, shipping, invoicing)
 - Physical location of a document (with domestic team, with overseas team, with attorney, with client; user-defined options later)
 - Copies obtained per document, and flagging a shortfall against copies required
-- Outstanding list and progress per application
+- Outstanding list per application
+- A user-set number of copies required
 - Adding a document from outside the path to an application
 - A strict review option requiring details to be checked by someone other than the person who entered them
 - A scan viewer embedded beside the document form

@@ -28,17 +28,30 @@ type CaseChecker interface {
 	ClearUnusedRoot(ctx context.Context, caseID string) error
 }
 
+// SignOffs is what this module needs from the applications module: ending the
+// sign-offs that a change here means no longer apply.
+type SignOffs interface {
+	RecheckSignOffs(ctx context.Context, caseID string) error
+}
+
 type Service struct {
-	store  Store
-	db     *sql.DB
-	log    *activitylog.Service
-	rec    *activitylog.Recorder
-	cases  CaseChecker
-	people PersonChecker
+	store    Store
+	db       *sql.DB
+	log      *activitylog.Service
+	rec      *activitylog.Recorder
+	cases    CaseChecker
+	people   PersonChecker
+	signOffs SignOffs
 }
 
 func NewService(store Store, db *sql.DB, log *activitylog.Service, cases CaseChecker, people PersonChecker) *Service {
 	return &Service{store: store, db: db, log: log, rec: log.For("claim_line", store.LogName), cases: cases, people: people}
+}
+
+// SetSignOffs supplies the applications module. It is set after construction
+// because the applications module also depends on this one.
+func (s *Service) SetSignOffs(signOffs SignOffs) {
+	s.signOffs = signOffs
 }
 
 func (s *Service) ListClaimLines(ctx context.Context, caseID string) ([]ClaimLine, error) {
@@ -148,7 +161,10 @@ func (s *Service) UpdateClaimLine(ctx context.Context, caseID, lineID string, ve
 		if cl, err = s.store.UpdateClaimLine(ctx, caseID, lineID, status, notes); err != nil {
 			return err
 		}
-		return s.rec.Record(ctx, caseID, "updated", lineID, activitylog.Diff(before.logFields(), cl.logFields()))
+		if err := s.rec.Record(ctx, caseID, "updated", lineID, activitylog.Diff(before.logFields(), cl.logFields())); err != nil {
+			return err
+		}
+		return s.signOffs.RecheckSignOffs(ctx, caseID)
 	})
 	return cl, err
 }
@@ -176,7 +192,10 @@ func (s *Service) DeleteClaimLine(ctx context.Context, caseID, lineID string, ve
 		if err := s.rec.Record(ctx, caseID, "deleted", lineID, nil); err != nil {
 			return err
 		}
-		return s.cases.ClearUnusedRoot(ctx, caseID)
+		if err := s.cases.ClearUnusedRoot(ctx, caseID); err != nil {
+			return err
+		}
+		return s.signOffs.RecheckSignOffs(ctx, caseID)
 	})
 }
 

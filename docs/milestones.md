@@ -272,7 +272,7 @@ After this milestone the app answers "what is still outstanding on this case?".
 - A case can be put on hold, completed, and archived; an archived case cannot be changed
 - A case pursues one root ancestor, which can change at any time, and each applicant's claim line to it is the one pursued
 - Each claim line records the exact path from root ancestor to applicant
-- Applicants are grouped into applications, each showing the documents it needs and whether it is ready for submission
+- Applicants are grouped into applications, each showing the documents it needs and whether it is ready for review or signed off for submission
 - The case list can be filtered by status and searched by title
 
 ### Backend
@@ -284,19 +284,24 @@ After this milestone the app answers "what is still outstanding on this case?".
 - [x] Claim lines gain an applicant and a stored path, found from the family links; no two with the same path, and for now one per applicant and root ancestor
 - [x] Pursued claim lines, derived from the case's pursued root ancestor, with an alert when one is not eligible
 - [x] A parent link used by a path cannot be removed; permanently deleting a person deletes the claim lines whose path includes them
-- [ ] `applications` module: applications and their applicants
-- [ ] An application's documents, from each applicant's pursued claim line, each counted once
-- [ ] An applicant without a pursued claim line is reported
-- [ ] Application status, with the number of documents ready out of the total
-- [ ] Copies required on every document
+- [x] `applications` module: applications and their applicants
+- [x] An application's documents, from each applicant's pursued claim line, each counted once
+- [x] An applicant without a pursued claim line is reported
+- [x] Application status: preparing or ready for review, with the number of documents ready out of the total
+- [x] Sign-off: recorded with its user, a note when a claim line is not eligible, withdrawn by a user, and lapsing when what was reviewed changes
+- [x] A document can be limited to chosen applications
+- [x] Copies required on every document
 
 ### Frontend
 
 - [x] Case form: status, notes, archive and unarchive
 - [x] Case list: status filter, archived view, title search, progress beside each case
 - [x] Claim Lines screen grouped by applicant: choose the case's pursued root ancestor, show each applicant's pursued line, with lines to other ancestors dimmed, and choose a path when more than one exists
-- [ ] Applications screen: create and edit applications; each shows its documents in packet order with their readiness and the age of each copy
-- [ ] Deleting an application warns that it is permanent
+- [x] Applications screen: create and edit applications; each shows its documents in packet order with their readiness and the age of each copy
+- [x] Sign off and withdraw, with the warning and note visible wherever the status is shown
+- [x] Case overview lists each application with its status
+- [x] Documents show the copies required and the applications they are for, and can be limited to chosen applications
+- [x] Deleting an application warns that it is permanent
 
 ---
 

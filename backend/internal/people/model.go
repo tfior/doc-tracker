@@ -58,6 +58,8 @@ type DeletionImpact struct {
 	// PursuedClaimLines those among them that the case pursues.
 	ClaimLines        int `json:"claim_lines"`
 	PursuedClaimLines int `json:"pursued_claim_lines"`
+	// Applications are those the person is an applicant of.
+	Applications int `json:"applications"`
 }
 
 // logFields is what the activity log compares when a person changes. Birth

@@ -62,6 +62,7 @@ type documentFields struct {
 	Notes              platform.NullString `json:"notes"`
 	DetailsChecked     *bool               `json:"details_checked"`
 	ForSubmission      *bool               `json:"for_submission"`
+	LimitedTo          *[]string           `json:"limited_to_application_ids"`
 }
 
 func (f *documentFields) validate(v *platform.Validator) {
@@ -72,6 +73,9 @@ func (f *documentFields) validate(v *platform.Validator) {
 	}
 	if f.LifeEventID.Set && f.LifeEventID.Valid {
 		v.ID("life_event_id", f.LifeEventID.Value)
+	}
+	if f.LimitedTo != nil {
+		v.IDs("limited_to_application_ids", *f.LimitedTo)
 	}
 	v.PartialDate("issue_date", f.IssueDate)
 	v.PartialDate("registration_date", f.RegistrationDate)
@@ -85,6 +89,7 @@ func (f *documentFields) input() UpdateDocumentInput {
 		RecordedGivenName: f.RecordedGivenName, RecordedSurname: f.RecordedSurname,
 		RecordedBirthDate: f.RecordedBirthDate, RecordedBirthPlace: f.RecordedBirthPlace,
 		Notes: f.Notes, DetailsChecked: f.DetailsChecked, ForSubmission: f.ForSubmission,
+		LimitedTo: f.LimitedTo,
 	}
 }
 

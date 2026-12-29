@@ -31,15 +31,25 @@ type CaseChecker interface {
 	RequireActive(ctx context.Context, caseID string) error
 }
 
+// Applications is what this module needs from the applications module: which
+// applications include each document, whether applications belong to a case,
+// and ending the sign-offs that a change here means no longer apply.
+type Applications interface {
+	UsedBy(ctx context.Context, caseID string) (map[string][]string, error)
+	AllInCase(ctx context.Context, caseID string, ids []string) (bool, error)
+	RecheckSignOffs(ctx context.Context, caseID string) error
+}
+
 type Service struct {
-	store      Store
-	db         *sql.DB
-	log        *activitylog.Service
-	rec        *activitylog.Recorder
-	cases      CaseChecker
-	people     PersonChecker
-	lifeEvents LifeEventChecker
-	userID     func(context.Context) (string, bool)
+	store        Store
+	db           *sql.DB
+	log          *activitylog.Service
+	rec          *activitylog.Recorder
+	cases        CaseChecker
+	people       PersonChecker
+	lifeEvents   LifeEventChecker
+	userID       func(context.Context) (string, bool)
+	applications Applications
 }
 
 // NewService returns the documents service. userID gives the user making a
@@ -48,6 +58,72 @@ func NewService(store Store, db *sql.DB, log *activitylog.Service, cases CaseChe
 	userID func(context.Context) (string, bool)) *Service {
 	return &Service{store: store, db: db, log: log, rec: log.For("document", store.LogName),
 		cases: cases, people: people, lifeEvents: lifeEvents, userID: userID}
+}
+
+// SetApplications supplies the applications module. It is set after
+// construction because the applications module also depends on this one.
+func (s *Service) SetApplications(applications Applications) {
+	s.applications = applications
+}
+
+// derive sets the values worked out from a case's documents and applications.
+func (s *Service) derive(ctx context.Context, caseID string, docs ...*Document) error {
+	usedBy, err := s.applications.UsedBy(ctx, caseID)
+	if err != nil {
+		return err
+	}
+	now := time.Now()
+	for _, d := range docs {
+		d.derive(now)
+		d.UsedByApplicationIDs = []string{}
+		if ids := usedBy[d.ID]; ids != nil {
+			d.UsedByApplicationIDs = ids
+		}
+		d.CopiesRequired = len(d.UsedByApplicationIDs)
+	}
+	return nil
+}
+
+// setLimit limits a document to the applications listed; an empty list means
+// every application that needs it, and nil leaves the limit as it is.
+func (s *Service) setLimit(ctx context.Context, caseID, docID string, ids *[]string) error {
+	if ids == nil {
+		return nil
+	}
+	ok, err := s.applications.AllInCase(ctx, caseID, *ids)
+	if err != nil {
+		return err
+	}
+	if !ok {
+		return platform.InvalidField("limited_to_application_ids", "invalid_value", "Choose applications in this case.")
+	}
+	return s.store.SetLimit(ctx, caseID, docID, *ids)
+}
+
+// PacketDocuments returns a case's visible Documents in the packet, for the
+// applications module.
+func (s *Service) PacketDocuments(ctx context.Context, caseID string) ([]PacketDocument, error) {
+	return s.store.PacketDocuments(ctx, caseID)
+}
+
+// RemoveApplication removes an application that is being deleted from the limit
+// of every document limited to it. One limited only to it is then for every
+// application that needs it. Called by the applications module.
+func (s *Service) RemoveApplication(ctx context.Context, caseID, applicationID string) error {
+	return platform.WithTx(ctx, s.db, func(ctx context.Context) error {
+		changed, err := s.store.RemoveApplication(ctx, caseID, applicationID)
+		if err != nil {
+			return err
+		}
+		for _, c := range changed {
+			if err := s.rec.Named(ctx, caseID, "updated", c.ID, c.Title, []activitylog.FieldChange{
+				{Field: "limited_to_application_ids", From: c.From, To: c.To},
+			}); err != nil {
+				return err
+			}
+		}
+		return nil
+	})
 }
 
 // currentUser returns the user making the request.
@@ -85,11 +161,11 @@ func (s *Service) ListDocuments(ctx context.Context, caseID string) ([]Document,
 	if err != nil {
 		return nil, err
 	}
-	now := time.Now()
+	refs := make([]*Document, len(docs))
 	for i := range docs {
-		docs[i].derive(now)
+		refs[i] = &docs[i]
 	}
-	return docs, nil
+	return docs, s.derive(ctx, caseID, refs...)
 }
 
 // Progress counts each case's visible Documents in the packet by readiness
@@ -160,13 +236,21 @@ func (s *Service) CreateDocument(ctx context.Context, caseID, personID, docType,
 		if d, err = s.store.CreateDocument(ctx, caseID, personID, docType, title, input, checkedBy); err != nil {
 			return err
 		}
-		return s.rec.Record(ctx, caseID, "created", d.ID, nil)
+		if err := s.setLimit(ctx, caseID, d.ID, input.LimitedTo); err != nil {
+			return err
+		}
+		if d, err = s.store.Get(ctx, caseID, d.ID); err != nil {
+			return err
+		}
+		if err := s.derive(ctx, caseID, d); err != nil {
+			return err
+		}
+		if err := s.rec.Record(ctx, caseID, "created", d.ID, nil); err != nil {
+			return err
+		}
+		return s.applications.RecheckSignOffs(ctx, caseID)
 	})
-	if err != nil {
-		return nil, err
-	}
-	d.derive(time.Now())
-	return d, nil
+	return d, err
 }
 
 // UpdateDocument changes a document in one unit of work: its details, its
@@ -213,16 +297,24 @@ func (s *Service) UpdateDocument(ctx context.Context, caseID, docID string, inpu
 				return err
 			}
 		}
-		if d, err = s.store.UpdateDocument(ctx, caseID, docID, input, check, userID); err != nil {
+		if _, err = s.store.UpdateDocument(ctx, caseID, docID, input, check, userID); err != nil {
 			return err
 		}
-		return s.rec.Record(ctx, caseID, "updated", docID, activitylog.Diff(before.logFields(), d.logFields()))
+		if err := s.setLimit(ctx, caseID, docID, input.LimitedTo); err != nil {
+			return err
+		}
+		if d, err = s.store.Get(ctx, caseID, docID); err != nil {
+			return err
+		}
+		if err := s.derive(ctx, caseID, d); err != nil {
+			return err
+		}
+		if err := s.rec.Record(ctx, caseID, "updated", docID, activitylog.Diff(before.logFields(), d.logFields())); err != nil {
+			return err
+		}
+		return s.applications.RecheckSignOffs(ctx, caseID)
 	})
-	if err != nil {
-		return nil, err
-	}
-	d.derive(time.Now())
-	return d, nil
+	return d, err
 }
 
 // checkStatuses reports every supplied status that does not belong to its phase.
@@ -269,7 +361,10 @@ func (s *Service) DeleteDocument(ctx context.Context, caseID, docID string, vers
 		if err := s.store.DeleteDocument(ctx, caseID, docID); err != nil {
 			return err
 		}
-		return s.rec.Record(ctx, caseID, "deleted", docID, nil)
+		if err := s.rec.Record(ctx, caseID, "deleted", docID, nil); err != nil {
+			return err
+		}
+		return s.applications.RecheckSignOffs(ctx, caseID)
 	})
 }
 

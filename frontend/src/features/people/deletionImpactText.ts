@@ -16,10 +16,22 @@ export function personImpactText(impact: PersonDeletionImpact, permanent: boolea
     impact.claim_lines > 0 && count(impact.claim_lines, 'claim line'),
   ].filter((p): p is string => !!p);
 
+  return goesWith(parts, permanent) + applicantText(impact.applications, permanent);
+}
+
+function goesWith(parts: string[], permanent: boolean): string {
   if (parts.length === 0) {
     return permanent ? 'Nothing else is deleted with this person.' : 'Nothing else goes with this person.';
   }
   return permanent
     ? `Also permanently deleted with this person: ${joinList(parts)}.`
     : `Going with this person: ${joinList(parts)}.`;
+}
+
+function applicantText(applications: number, permanent: boolean): string {
+  if (applications === 0) return '';
+  const theirs = ` They are an applicant in ${count(applications, 'application')}`;
+  return permanent
+    ? `${theirs}, and will be removed from ${applications === 1 ? 'it' : 'them'}.`
+    : `${theirs}, which cannot be ready while they are in the trash.`;
 }

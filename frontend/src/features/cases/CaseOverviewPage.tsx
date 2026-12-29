@@ -6,10 +6,11 @@ import { useQuery } from '@tanstack/react-query';
 import { useParams } from 'react-router-dom';
 import { Title, Text, Loader, Group, Badge, Stack, Button } from '@mantine/core';
 import { useDisclosure } from '@mantine/hooks';
-import { caseQuery, documentsQuery, lifeEventsQuery, peopleQuery } from '../../api/queries';
+import { applicationsQuery, caseQuery, documentsQuery, lifeEventsQuery, peopleQuery } from '../../api/queries';
 import ErrorMessage from '../../components/ErrorMessage';
 import { CASE_STATUS_COLOR, caseStatusLabel } from './options';
 import { useArchiveCase } from './useArchiveCase';
+import ApplicationsSummaryCard from './ApplicationsSummaryCard';
 import CaseFormModal from './CaseFormModal';
 import ClaimLineSummaryCard from './ClaimLineSummaryCard';
 import EventsMissingDocumentsCard from './EventsMissingDocumentsCard';
@@ -21,6 +22,7 @@ export default function CaseOverviewPage() {
   const detailQuery = useQuery(caseQuery(caseId!));
   const eventsQuery = useQuery(lifeEventsQuery(caseId!));
   const docsQuery = useQuery(documentsQuery(caseId!));
+  const appsQuery = useQuery(applicationsQuery(caseId!));
   const people = useQuery(peopleQuery(caseId!)).data?.items ?? [];
   const [editOpened, editHandlers] = useDisclosure(false);
   const archive = useArchiveCase();
@@ -59,6 +61,8 @@ export default function CaseOverviewPage() {
           <DocumentProgressCard progress={detail.progress} />
           <ClaimLineSummaryCard summary={detail.claim_line_summary} />
         </Group>
+        <ErrorMessage error={appsQuery.error} title="Could not load applications" />
+        {appsQuery.data && <ApplicationsSummaryCard caseId={caseId!} applications={appsQuery.data.items} />}
         <ErrorMessage error={docsQuery.error} title="Could not load documents" />
         {docsQuery.data && <OutstandingDocumentsCard documents={docsQuery.data.items} people={people} />}
         <ErrorMessage error={eventsQuery.error} title="Could not load life events" />

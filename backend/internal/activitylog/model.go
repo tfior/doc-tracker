@@ -49,8 +49,8 @@ func Value(s *string) any {
 type InsertParams struct {
 	CaseID     string
 	UserID     string
-	Action     string // created | updated | deleted | restored | permanently_deleted
-	EntityType string // case | person | person_relationship | life_event | document | file_attachment | claim_line
+	Action     string // an activity_action, such as created or updated
+	EntityType string // case | person | person_relationship | life_event | document | file_attachment | claim_line | application
 	EntityID   string
 	EntityName string
 	Changes    []FieldChange // only for updates; an update with no changes is not logged
