@@ -320,12 +320,12 @@ After this milestone, what every document records about a person can be compared
 - [x] Recorded event and marriage dates
 - [x] Recorded ages, returned with the birth window they imply
 - [x] Changing any recorded detail clears the details check
-- [ ] The comparison for a claim line or an application
+- [x] The comparison for a claim line or an application
 
 ### Frontend
 
 - [x] Document form: recorded details for each individual
-- [ ] Comparison page, filtered by claim line or application
+- [x] Comparison page, filtered by claim line or application
 - [ ] Editing in the table: arrow keys, Tab, typing, Enter and Esc; each row saved when it is left, with a conflict shown on that row only
 - [ ] Details check in the table
 - [ ] Set an event's date from the document's recorded date
